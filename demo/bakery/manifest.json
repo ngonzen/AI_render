@@ -1,0 +1,729 @@
+{
+  "name": "bakery-demo",
+  "sets": 2,
+  "brief": {
+    "building_type": "tiệm bánh mì",
+    "space": "mặt tiền",
+    "style": "ấm, công nghiệp nhẹ",
+    "brand_colors": [
+      "#c0392b"
+    ],
+    "materials": [
+      "gỗ sồi",
+      "thép sơn đỏ"
+    ],
+    "lighting": "nắng chiều",
+    "budget": "",
+    "must_keep": [
+      "mép quầy",
+      "khung sắt đỏ C01-C02",
+      "tường A trắng",
+      "hai bồn rửa"
+    ]
+  },
+  "materials": {
+    "COUNTER": "oak",
+    "C01": "red steel",
+    "C02": "red steel",
+    "A": "white plaster"
+  },
+  "reference_images": [
+    {
+      "image": "sample_oak.png",
+      "role": "material-sample"
+    }
+  ],
+  "light": {
+    "shopfront": {
+      "time": "17:00",
+      "warmth": "warm",
+      "direction": "from left"
+    }
+  },
+  "required_details": [
+    "COUNTER",
+    "C01",
+    "C02",
+    "A",
+    "SINK1"
+  ],
+  "prices_usd_per_image": {
+    "concept": null,
+    "render": null,
+    "post": null
+  },
+  "views": [
+    {
+      "name": "front",
+      "lineart": "front.png",
+      "primary": true,
+      "light_group": "shopfront",
+      "regions": [
+        {
+          "code": "A",
+          "name": "A",
+          "material": "white wall",
+          "visibility": "clear",
+          "box": [
+            0.05,
+            0.15,
+            0.95,
+            0.78
+          ],
+          "shared": true
+        },
+        {
+          "code": "COUNTER",
+          "name": "Counter",
+          "material": "oak",
+          "visibility": "clear",
+          "box": [
+            0.15,
+            0.55,
+            0.6,
+            0.78
+          ],
+          "shared": true
+        },
+        {
+          "code": "C01",
+          "name": "C01",
+          "material": "red steel",
+          "visibility": "clear",
+          "box": [
+            0.65,
+            0.2,
+            0.69,
+            0.78
+          ],
+          "shared": true
+        },
+        {
+          "code": "C02",
+          "name": "C02",
+          "material": "red steel",
+          "visibility": "clear",
+          "box": [
+            0.85,
+            0.2,
+            0.89,
+            0.78
+          ],
+          "shared": true
+        },
+        {
+          "code": "SINK1",
+          "name": "Sink1",
+          "material": "stainless",
+          "visibility": "clear",
+          "box": [
+            0.2,
+            0.5,
+            0.3,
+            0.55
+          ],
+          "shared": false
+        },
+        {
+          "code": "SINK2",
+          "name": "Sink2",
+          "material": "stainless",
+          "visibility": "clear",
+          "box": [
+            0.4,
+            0.5,
+            0.5,
+            0.55
+          ],
+          "shared": false
+        }
+      ],
+      "landmarks": [
+        {
+          "name": "A.tl",
+          "detail": "A",
+          "x": 48.0,
+          "y": 96.0
+        },
+        {
+          "name": "A.tr",
+          "detail": "A",
+          "x": 912.0,
+          "y": 96.0
+        },
+        {
+          "name": "A.bl",
+          "detail": "A",
+          "x": 48.0,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "A.br",
+          "detail": "A",
+          "x": 912.0,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "COUNTER.tl",
+          "detail": "COUNTER",
+          "x": 144.0,
+          "y": 352.0
+        },
+        {
+          "name": "COUNTER.tr",
+          "detail": "COUNTER",
+          "x": 576.0,
+          "y": 352.0
+        },
+        {
+          "name": "COUNTER.bl",
+          "detail": "COUNTER",
+          "x": 144.0,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "COUNTER.br",
+          "detail": "COUNTER",
+          "x": 576.0,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "C01.tl",
+          "detail": "C01",
+          "x": 624.0,
+          "y": 128.0
+        },
+        {
+          "name": "C01.tr",
+          "detail": "C01",
+          "x": 662.4,
+          "y": 128.0
+        },
+        {
+          "name": "C01.bl",
+          "detail": "C01",
+          "x": 624.0,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "C01.br",
+          "detail": "C01",
+          "x": 662.4,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "C02.tl",
+          "detail": "C02",
+          "x": 816.0,
+          "y": 128.0
+        },
+        {
+          "name": "C02.tr",
+          "detail": "C02",
+          "x": 854.4,
+          "y": 128.0
+        },
+        {
+          "name": "C02.bl",
+          "detail": "C02",
+          "x": 816.0,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "C02.br",
+          "detail": "C02",
+          "x": 854.4,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "SINK1.tl",
+          "detail": "SINK1",
+          "x": 192.0,
+          "y": 320.0
+        },
+        {
+          "name": "SINK1.tr",
+          "detail": "SINK1",
+          "x": 288.0,
+          "y": 320.0
+        },
+        {
+          "name": "SINK1.bl",
+          "detail": "SINK1",
+          "x": 192.0,
+          "y": 352.0
+        },
+        {
+          "name": "SINK1.br",
+          "detail": "SINK1",
+          "x": 288.0,
+          "y": 352.0
+        },
+        {
+          "name": "SINK2.tl",
+          "detail": "SINK2",
+          "x": 384.0,
+          "y": 320.0
+        },
+        {
+          "name": "SINK2.tr",
+          "detail": "SINK2",
+          "x": 480.0,
+          "y": 320.0
+        },
+        {
+          "name": "SINK2.bl",
+          "detail": "SINK2",
+          "x": 384.0,
+          "y": 352.0
+        },
+        {
+          "name": "SINK2.br",
+          "detail": "SINK2",
+          "x": 480.0,
+          "y": 352.0
+        }
+      ]
+    },
+    {
+      "name": "left",
+      "lineart": "left.png",
+      "primary": false,
+      "light_group": "shopfront",
+      "regions": [
+        {
+          "code": "A",
+          "name": "A",
+          "material": "white wall",
+          "visibility": "clear",
+          "box": [
+            0.092,
+            0.15,
+            0.992,
+            0.78
+          ],
+          "shared": true
+        },
+        {
+          "code": "COUNTER",
+          "name": "Counter",
+          "material": "oak",
+          "visibility": "clear",
+          "box": [
+            0.122,
+            0.55,
+            0.572,
+            0.78
+          ],
+          "shared": true
+        },
+        {
+          "code": "C01",
+          "name": "C01",
+          "material": "red steel",
+          "visibility": "clear",
+          "box": [
+            0.608,
+            0.2,
+            0.6479999999999999,
+            0.78
+          ],
+          "shared": true
+        },
+        {
+          "code": "C02",
+          "name": "C02",
+          "material": "red steel",
+          "visibility": "clear",
+          "box": [
+            0.8079999999999999,
+            0.2,
+            0.848,
+            0.78
+          ],
+          "shared": true
+        },
+        {
+          "code": "SINK1",
+          "name": "Sink1",
+          "material": "stainless",
+          "visibility": "clear",
+          "box": [
+            0.17200000000000001,
+            0.5,
+            0.27199999999999996,
+            0.55
+          ],
+          "shared": false
+        },
+        {
+          "code": "SINK2",
+          "name": "Sink2",
+          "material": "stainless",
+          "visibility": "clear",
+          "box": [
+            0.372,
+            0.5,
+            0.472,
+            0.55
+          ],
+          "shared": false
+        }
+      ],
+      "landmarks": [
+        {
+          "name": "A.tl",
+          "detail": "A",
+          "x": 88.32,
+          "y": 96.0
+        },
+        {
+          "name": "A.tr",
+          "detail": "A",
+          "x": 952.3199999999999,
+          "y": 96.0
+        },
+        {
+          "name": "A.bl",
+          "detail": "A",
+          "x": 88.32,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "A.br",
+          "detail": "A",
+          "x": 952.3199999999999,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "COUNTER.tl",
+          "detail": "COUNTER",
+          "x": 117.12,
+          "y": 352.0
+        },
+        {
+          "name": "COUNTER.tr",
+          "detail": "COUNTER",
+          "x": 549.12,
+          "y": 352.0
+        },
+        {
+          "name": "COUNTER.bl",
+          "detail": "COUNTER",
+          "x": 117.12,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "COUNTER.br",
+          "detail": "COUNTER",
+          "x": 549.12,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "C01.tl",
+          "detail": "C01",
+          "x": 583.68,
+          "y": 128.0
+        },
+        {
+          "name": "C01.tr",
+          "detail": "C01",
+          "x": 622.0799999999999,
+          "y": 128.0
+        },
+        {
+          "name": "C01.bl",
+          "detail": "C01",
+          "x": 583.68,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "C01.br",
+          "detail": "C01",
+          "x": 622.0799999999999,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "C02.tl",
+          "detail": "C02",
+          "x": 775.68,
+          "y": 128.0
+        },
+        {
+          "name": "C02.tr",
+          "detail": "C02",
+          "x": 814.0799999999999,
+          "y": 128.0
+        },
+        {
+          "name": "C02.bl",
+          "detail": "C02",
+          "x": 775.68,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "C02.br",
+          "detail": "C02",
+          "x": 814.0799999999999,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "SINK1.tl",
+          "detail": "SINK1",
+          "x": 165.12,
+          "y": 320.0
+        },
+        {
+          "name": "SINK1.tr",
+          "detail": "SINK1",
+          "x": 261.11999999999995,
+          "y": 320.0
+        },
+        {
+          "name": "SINK1.bl",
+          "detail": "SINK1",
+          "x": 165.12,
+          "y": 352.0
+        },
+        {
+          "name": "SINK1.br",
+          "detail": "SINK1",
+          "x": 261.11999999999995,
+          "y": 352.0
+        },
+        {
+          "name": "SINK2.tl",
+          "detail": "SINK2",
+          "x": 357.12,
+          "y": 320.0
+        },
+        {
+          "name": "SINK2.tr",
+          "detail": "SINK2",
+          "x": 453.12,
+          "y": 320.0
+        },
+        {
+          "name": "SINK2.bl",
+          "detail": "SINK2",
+          "x": 357.12,
+          "y": 352.0
+        },
+        {
+          "name": "SINK2.br",
+          "detail": "SINK2",
+          "x": 453.12,
+          "y": 352.0
+        }
+      ]
+    },
+    {
+      "name": "right",
+      "lineart": "right.png",
+      "primary": false,
+      "light_group": "shopfront",
+      "regions": [
+        {
+          "code": "A",
+          "name": "A",
+          "material": "white wall",
+          "visibility": "clear",
+          "box": [
+            0.008,
+            0.15,
+            0.9079999999999999,
+            0.78
+          ],
+          "shared": true
+        },
+        {
+          "code": "COUNTER",
+          "name": "Counter",
+          "material": "oak",
+          "visibility": "clear",
+          "box": [
+            0.178,
+            0.55,
+            0.628,
+            0.78
+          ],
+          "shared": true
+        },
+        {
+          "code": "C01",
+          "name": "C01",
+          "material": "red steel",
+          "visibility": "clear",
+          "box": [
+            0.6920000000000001,
+            0.2,
+            0.732,
+            0.78
+          ],
+          "shared": true
+        },
+        {
+          "code": "C02",
+          "name": "C02",
+          "material": "red steel",
+          "visibility": "clear",
+          "box": [
+            0.892,
+            0.2,
+            0.932,
+            0.78
+          ],
+          "shared": true
+        },
+        {
+          "code": "SINK1",
+          "name": "Sink1",
+          "material": "stainless",
+          "visibility": "clear",
+          "box": [
+            0.228,
+            0.5,
+            0.328,
+            0.55
+          ],
+          "shared": false
+        },
+        {
+          "code": "SINK2",
+          "name": "Sink2",
+          "material": "stainless",
+          "visibility": "out",
+          "box": [
+            0.42800000000000005,
+            0.5,
+            0.528,
+            0.55
+          ],
+          "shared": false
+        }
+      ],
+      "landmarks": [
+        {
+          "name": "A.tl",
+          "detail": "A",
+          "x": 7.68,
+          "y": 96.0
+        },
+        {
+          "name": "A.tr",
+          "detail": "A",
+          "x": 871.68,
+          "y": 96.0
+        },
+        {
+          "name": "A.bl",
+          "detail": "A",
+          "x": 7.68,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "A.br",
+          "detail": "A",
+          "x": 871.68,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "COUNTER.tl",
+          "detail": "COUNTER",
+          "x": 170.88,
+          "y": 352.0
+        },
+        {
+          "name": "COUNTER.tr",
+          "detail": "COUNTER",
+          "x": 602.88,
+          "y": 352.0
+        },
+        {
+          "name": "COUNTER.bl",
+          "detail": "COUNTER",
+          "x": 170.88,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "COUNTER.br",
+          "detail": "COUNTER",
+          "x": 602.88,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "C01.tl",
+          "detail": "C01",
+          "x": 664.32,
+          "y": 128.0
+        },
+        {
+          "name": "C01.tr",
+          "detail": "C01",
+          "x": 702.72,
+          "y": 128.0
+        },
+        {
+          "name": "C01.bl",
+          "detail": "C01",
+          "x": 664.32,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "C01.br",
+          "detail": "C01",
+          "x": 702.72,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "C02.tl",
+          "detail": "C02",
+          "x": 856.32,
+          "y": 128.0
+        },
+        {
+          "name": "C02.tr",
+          "detail": "C02",
+          "x": 894.72,
+          "y": 128.0
+        },
+        {
+          "name": "C02.bl",
+          "detail": "C02",
+          "x": 856.32,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "C02.br",
+          "detail": "C02",
+          "x": 894.72,
+          "y": 499.20000000000005
+        },
+        {
+          "name": "SINK1.tl",
+          "detail": "SINK1",
+          "x": 218.88,
+          "y": 320.0
+        },
+        {
+          "name": "SINK1.tr",
+          "detail": "SINK1",
+          "x": 314.88,
+          "y": 320.0
+        },
+        {
+          "name": "SINK1.bl",
+          "detail": "SINK1",
+          "x": 218.88,
+          "y": 352.0
+        },
+        {
+          "name": "SINK1.br",
+          "detail": "SINK1",
+          "x": 314.88,
+          "y": 352.0
+        }
+      ]
+    }
+  ]
+}

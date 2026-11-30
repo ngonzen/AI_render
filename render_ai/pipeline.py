@@ -451,6 +451,17 @@ class Pipeline:
                               shared=int(shared))
         return rid
 
+    def set_regions(self, vid: str, rows: list[dict]) -> None:
+        """Replace the region list of a view (UI table editor). Changing regions flags the view's renders."""
+        with self.store.tx():
+            self.store.ex("DELETE FROM regions WHERE view_id=?", (vid,))
+            for r in rows:
+                box = r.get("box")
+                self.add_region(vid, r["code"], r.get("name") or r["code"], material=r.get("material") or "",
+                                color=r.get("color") or "", finish=r.get("finish") or "",
+                                visibility=r.get("visibility") or "clear", box=tuple(box) if box else None,
+                                shared=bool(r.get("shared")))
+
     def regions(self, vid: str) -> list[sqlite3.Row]:
         return self.store.q("SELECT * FROM regions WHERE view_id=? ORDER BY code", (vid,))
 
