@@ -30,7 +30,7 @@ def test_app_renders_complete_project_without_errors(tmp_path, monkeypatch, cfg,
     pipe.export(ids["pid"], "final")
     at = AppTest.from_file(APP, default_timeout=120).run()
     assert not at.exception, [e.value for e in at.exception]
-    assert any("complete, current and approved" in s.value for s in at.success)
+    assert any("đã đầy đủ" in s.value for s in at.success)
     # make it stale: the export tab must now show the blockers
     pipe.set_light(ids["pid"], "shopfront", {"time": "06:00"})
     at.run()

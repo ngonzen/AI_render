@@ -601,6 +601,39 @@ class Pipeline:
                               "ORDER BY CASE source WHEN 'primary_crop' THEN 0 ELSE 1 END, created_at DESC LIMIT 1",
                               (pid, code))
 
+    def render_plan(self, pid: str) -> tuple[list[str], str | None]:
+        """Views 'Render all' should render now, and why others wait. The primary goes first and alone: the other
+        views wait for its approved crops. Views that already have an approved, current render are skipped."""
+        views = [v for v in self.views(pid) if v["requested"] and v["lineart_image_id"]]
+        todo = [v for v in views if self.final_render(v["id"]) is None and not self._render_waiting(v["id"])]
+        primary = next((v for v in views if v["is_primary"]), None)
+        if primary is not None and self.final_render(primary["id"]) is None and primary["id"] not in {
+                v["id"] for v in todo}:
+            return [], "primary_waiting"  # its render is running or awaits review: don't pay for another one
+        if primary is not None and primary["id"] in {v["id"] for v in todo}:
+            others = len(todo) - 1
+            return [primary["id"]], ("primary_first" if others else None)
+        if primary is not None and not any(c["source"] == "primary_crop" for c in self.crops(pid)):
+            return [v["id"] for v in todo], "no_crops"
+        return [v["id"] for v in todo], None
+
+    def _render_waiting(self, vid: str) -> bool:
+        """The view's latest render is still running/undecided, or finished and waiting for review."""
+        a = self.store.one("SELECT * FROM artifacts WHERE view_id=? AND kind='render' "
+                           "ORDER BY created_at DESC, rowid DESC LIMIT 1", (vid,))
+        if a is None or a["stale"]:
+            return False
+        return a["run_status"] in ("queued", "running", "uncertain", "interrupted") or (
+            a["run_status"] == "done" and a["review_status"] == "pending")
+
+    def retry(self, aid: str) -> str:
+        """Run a failed concept/render/post again with the original request (same as a rerun decision)."""
+        art = self.artifact(aid)
+        if art["run_status"] != "failed":
+            raise StateError("Only a failed job can be retried.")
+        job = self.store.one("SELECT payload FROM jobs WHERE id=?", (art["job_id"],)) if art["job_id"] else None
+        return self._rerun(art, json.loads((job["payload"] if job else None) or "{}"))
+
     def render_all(self, pid: str) -> list[str]:
         return [self.render_view(v["id"]) for v in self.views(pid) if v["requested"] and v["lineart_image_id"]]
 
