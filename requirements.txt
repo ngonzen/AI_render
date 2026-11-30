@@ -1,0 +1,7 @@
+# Versions verified offline with stubs on 2026-11-30. Re-pin after the first live run.
+Pillow==13.0.0
+numpy==2.5.3
+streamlit==1.67.0
+openai==3.60.0
+google-genai==3.6.1
+pytest==9.2.0
