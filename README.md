@@ -91,7 +91,8 @@ giới hạn ảnh. Tên model mặc định lấy từ Render AI Implementation
 ## Cấu trúc
 
 ```
-app.py                 giao diện Streamlit (chỉ gọi pipeline)
+app.py                 giao diện Streamlit tiếng Việt (chỉ gọi pipeline)
+render_ai/ui_text.py   nhãn tiếng Việt, dịch thông báo, tiến độ và gợi ý bước tiếp theo
 render_ai/pipeline.py  điều phối, duyệt, cờ stale, điều kiện xuất, ZIP
 render_ai/store.py     SQLite + kho ảnh local (ghi file nguyên tử trước khi ghi bản ghi)
 render_ai/images.py    đọc/chuẩn hóa ảnh, padding có phép biến đổi, crop, overlay, PNG
