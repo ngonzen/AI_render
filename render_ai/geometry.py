@@ -78,6 +78,19 @@ def landmark_offset(ref_edges: np.ndarray, out_edges: np.ndarray, x: float, y: f
     return best
 
 
+def corner_strength(gray: np.ndarray, x: float, y: float, patch: int = 40) -> float:
+    """0..1: how much the patch has structure in BOTH axes. A point on a straight edge cannot detect
+    sliding along that edge, so such landmarks are rejected instead of silently passing."""
+    h, w = gray.shape
+    x, y = int(round(x)), int(round(y))
+    p = gray[max(0, y - patch):min(h, y + patch), max(0, x - patch):min(w, x + patch)]
+    if p.shape[0] < 3 or p.shape[1] < 3:
+        return 0.0
+    gy, gx = np.gradient(p)
+    ex, ey = float(np.abs(gx).sum()), float(np.abs(gy).sum())
+    return min(ex, ey) / (max(ex, ey) + 1e-6)
+
+
 def check_view(view: str, lineart: Image.Image, result: Image.Image, landmarks: list[dict], *,
                required_details: list[str] | None = None, tol_pct: float = TOL_PCT,
                min_landmarks: int = MIN_LANDMARKS, min_score: float = 0.25) -> ViewGeometry:
@@ -89,8 +102,13 @@ def check_view(view: str, lineart: Image.Image, result: Image.Image, landmarks: 
     diag = math.hypot(*lineart.size)
     tol_px = tol_pct / 100.0 * diag
     ref, out = _lines(lineart), _lines(result)
+    ref_gray = np.asarray(lineart.convert("L"), dtype=np.float32) / 255.0
     search = max(4, int(math.ceil(tol_px * 2)))
     for lm in landmarks:
+        if corner_strength(ref_gray, lm["x"], lm["y"]) < 0.2:
+            vg.results.append(LandmarkResult(lm["name"], lm.get("detail", ""), diag, 100.0, 0.0, False))  # 100 % = unmeasurable
+            vg.reasons.append(f"{lm['name']}: landmark is not corner-like (on a straight edge); pick a corner")
+            continue
         dx, dy, score = landmark_offset(ref, out, lm["x"], lm["y"], search=search)
         off = math.hypot(dx, dy)
         vg.results.append(LandmarkResult(lm["name"], lm.get("detail", ""), off, off / diag * 100, score,
@@ -98,7 +116,7 @@ def check_view(view: str, lineart: Image.Image, result: Image.Image, landmarks: 
     if len(vg.results) < min_landmarks:
         vg.reasons.append(f"only {len(vg.results)} landmarks (need >= {min_landmarks})")
     for r in vg.results:
-        if not r.ok:
+        if not r.ok and r.score > 0:
             vg.reasons.append(f"{r.name}: off by {r.offset_pct:.2f}% of diagonal (score {r.score:.2f})")
     for code in required_details or []:
         if not any(r.ok for r in vg.results if r.detail == code):

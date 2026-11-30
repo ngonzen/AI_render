@@ -108,3 +108,11 @@ def test_pilot_live_flag_refuses_without_keys(tmp_path, capsys):
     man = pilot.init_demo(tmp_path / "demo")
     assert pilot.main(["--manifest", str(man), "--out", str(tmp_path / "o"), "--live"]) == 2
     assert "Nothing was sent" in capsys.readouterr().err
+
+
+def test_landmark_on_straight_edge_is_rejected_not_passed():
+    f = _la("front")
+    # midpoint of the wall's top edge: no structure along the edge direction
+    lm = [{"name": "A.top-mid", "detail": "A", "x": 0.5 * 960, "y": 0.15 * 640}] + demo.landmarks("front")[:6]
+    vg = check_view("front", f, f, lm)
+    assert not vg.ok and any("not corner-like" in r for r in vg.reasons)

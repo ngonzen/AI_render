@@ -72,13 +72,16 @@ class Pipeline:
                 s.update("artifacts", art["id"], run_status="abandoned", updated_at=now())
         if action == "abandon" or art is None:
             return None
-        return self._rerun(art)
+        return self._rerun(art, json.loads(job["payload"] or "{}"))
 
-    def _rerun(self, art: sqlite3.Row) -> str:
+    def _rerun(self, art: sqlite3.Row, payload: dict) -> str:
+        """Replay the original request (parent concept, edit instruction, crop choice) of the abandoned job."""
         if art["kind"] == "concept":
-            return self.generate_concept(art["direction_id"], retry_of=art["id"])
+            return self.generate_concept(art["direction_id"], retry_of=art["id"],
+                                         instruction=payload.get("instruction"),
+                                         parent_artifact=payload.get("parent_artifact"))
         if art["kind"] == "render":
-            return self.render_view(art["view_id"], retry_of=art["id"])
+            return self.render_view(art["view_id"], retry_of=art["id"], use_crops=payload.get("use_crops", True))
         return self.postprocess_view(art["view_id"], retry_of=art["id"])
 
     # ======================================================================================== projects
@@ -168,14 +171,15 @@ class Pipeline:
         return len(ids)
 
     # ======================================================================================== jobs core
-    def _create_job(self, pid: str, kind: str, target: str, art_fields: dict) -> tuple[str, str, bool]:
+    def _create_job(self, pid: str, kind: str, target: str, art_fields: dict,
+                    payload: dict | None = None) -> tuple[str, str, bool]:
         """Create job + artifact atomically. If an active job exists for (kind,target) return it instead."""
         s, jid, aid = self.store, new_id("job"), new_id("art")
         key = f"{kind}:{target}"
         with s.tx():
             try:
                 s.insert("jobs", id=jid, project_id=pid, kind=kind, target=target, dedupe_key=key, status="queued",
-                         created_at=now(), updated_at=now())
+                         payload=_j(payload or {}), created_at=now(), updated_at=now())
             except sqlite3.IntegrityError:
                 ph = ",".join("?" for _ in ACTIVE_JOB_STATES)
                 ex = s.one(f"SELECT id FROM jobs WHERE dedupe_key=? AND status IN ({ph})", (key, *ACTIVE_JOB_STATES))
@@ -261,7 +265,8 @@ class Pipeline:
             pid, "concept", f"{did}:{parent_artifact or ''}",
             dict(kind="concept", direction_id=did, parent_id=parent_artifact, retry_of=retry_of, prompt=prompt,
                  model=self.cfg.concept_model, material_n=mat[0] if mat else None,
-                 inputs=_j({"mode": "edit" if images else "generate", "images": order, "brief_n": row["brief_n"]})))
+                 inputs=_j({"mode": "edit" if images else "generate", "images": order, "brief_n": row["brief_n"]})),
+            payload={"instruction": instruction, "parent_artifact": parent_artifact})
         if not created:
             return aid
         prov = self.p.concept
@@ -299,6 +304,7 @@ class Pipeline:
                              (pid, n), "material table changed")
             self._flag_where("project_id=? AND kind='concept' AND review_status='approved' AND material_n<>?",
                              (pid, n), "material table changed")
+            self._invalidate_primary_crops(pid, "material table changed")
         return n
 
     def approve_concept(self, aid: str) -> None:
@@ -316,6 +322,7 @@ class Pipeline:
                 self.store.ex("UPDATE artifacts SET review_status='pending' WHERE project_id=? AND kind='concept' "
                               "AND id<>?", (pid, aid))
                 self._flag_where("project_id=? AND kind IN ('render','post')", (pid,), "approved concept changed")
+                self._invalidate_primary_crops(pid, "approved concept changed")
             self.store.update("artifacts", aid, review_status="approved", material_n=mat[0], stale=0,
                               stale_reason=None, updated_at=now())
 
@@ -362,6 +369,7 @@ class Pipeline:
                                  material=r["material"], color=r["color"], finish=r["finish"],
                                  visibility=r["visibility"], box=r["box"], shared=r["shared"])
                 self._flag_where("project_id=? AND kind IN ('render','post')", (pid,), "new design version")
+                self._invalidate_primary_crops(pid, "new design version")
         return did
 
     def current_design(self, pid: str) -> sqlite3.Row:
@@ -423,6 +431,11 @@ class Pipeline:
         for c in s.q("SELECT id FROM crops WHERE source_view_id=? AND valid=1", (vid,)):
             self._invalidate_crop(c["id"], reason)
 
+    def _invalidate_primary_crops(self, pid: str, reason: str) -> None:
+        """Crops cut from a render of an older concept/material/design must not feed new renders."""
+        for c in self.store.q("SELECT id FROM crops WHERE project_id=? AND source='primary_crop' AND valid=1", (pid,)):
+            self._invalidate_crop(c["id"], reason)
+
     def _invalidate_crop(self, crop_id: str, reason: str) -> None:
         s = self.store
         s.ex("UPDATE crops SET valid=0 WHERE id=?", (crop_id,))
@@ -453,7 +466,9 @@ class Pipeline:
 
     def set_regions(self, vid: str, rows: list[dict]) -> None:
         """Replace the region list of a view (UI table editor). Changing regions flags the view's renders."""
+        v = self.view(vid)
         with self.store.tx():
+            old = [(r["code"], r["material"], r["visibility"], r["box"], r["shared"]) for r in self.regions(vid)]
             self.store.ex("DELETE FROM regions WHERE view_id=?", (vid,))
             for r in rows:
                 box = r.get("box")
@@ -461,6 +476,11 @@ class Pipeline:
                                 color=r.get("color") or "", finish=r.get("finish") or "",
                                 visibility=r.get("visibility") or "clear", box=tuple(box) if box else None,
                                 shared=bool(r.get("shared")))
+            new = [(r["code"], r["material"], r["visibility"], r["box"], r["shared"]) for r in self.regions(vid)]
+            if old and new != old:  # regions drive prompts and crops: renders built on the old list are outdated
+                reason = f"surfaces of '{v['name']}' changed"
+                self._flag_where("kind IN ('render','post') AND view_id=?", (vid,), reason)
+                self.store.update("views", vid, stale=1, stale_reason=reason)
 
     def regions(self, vid: str) -> list[sqlite3.Row]:
         return self.store.q("SELECT * FROM regions WHERE view_id=? ORDER BY code", (vid,))
@@ -556,7 +576,8 @@ class Pipeline:
                  model=self.cfg.render_model, design_version_id=v["design_version_id"],
                  material_n=mat[0] if mat else None,
                  inputs=_j({"concept_id": concept["id"], "images": order, "frame": tf.to_dict() if tf else None,
-                            "use_crops": use_crops})))
+                            "use_crops": use_crops})),
+            payload={"use_crops": use_crops})
         if not created:
             return aid
         prov = self.p.render
@@ -721,6 +742,9 @@ class Pipeline:
             if render is None:
                 blockers.append(f"view '{nm}' has no approved current render"); continue
             ri = json.loads(render["inputs"])
+            used_lineart = (ri.get("images") or [{}])[0].get("image_id")
+            if used_lineart != v["lineart_image_id"]:
+                blockers.append(f"view '{nm}': render was built on an older line art image"); continue
             if (concept and ri.get("concept_id") != concept["id"]) or (mat and render["material_n"] != mat[0]) \
                     or render["design_version_id"] != v["design_version_id"]:
                 blockers.append(f"view '{nm}' render mixes design/material/concept versions"); continue
@@ -728,7 +752,8 @@ class Pipeline:
             post = s.one("SELECT * FROM artifacts WHERE view_id=? AND kind='post' AND review_status='approved' AND "
                          "stale=0 AND run_status='done' AND parent_id=? ORDER BY created_at DESC, rowid DESC LIMIT 1",
                          (v["id"], render["id"]))
-            if post is not None and light and post["light_n"] == light[0]:
+            if post is not None and light and post["light_n"] == light[0] \
+                    and post["light_group"] == v["light_group"]:
                 out[v["id"]] = (post, "post")
             elif v["use_render_fallback"]:
                 out[v["id"]] = (render, "render_fallback")  # user explicitly chose the approved render

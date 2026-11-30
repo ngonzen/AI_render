@@ -9,10 +9,11 @@ from render_ai.store import Store
 
 
 @pytest.fixture(autouse=True)
-def offline(monkeypatch, request):
+def offline(monkeypatch, request, tmp_path):
     """The default suite never needs keys and must never touch the network, even if keys are exported."""
     if request.node.get_closest_marker("live"):
         return  # deliberate live run (tests/test_live.py), opt-in only
+    monkeypatch.chdir(tmp_path)  # Config.from_env() must not pick up a developer's real .env
     for k in ("OPENAI_API_KEY", "GEMINI_API_KEY", "RENDER_AI_LIVE"):
         monkeypatch.delenv(k, raising=False)
 

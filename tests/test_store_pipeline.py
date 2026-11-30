@@ -392,3 +392,105 @@ def test_canvas_padding_roundtrip_through_render(pipe):
     out = pipe.store.image_row(pipe.artifact(a)["image_id"])
     assert (out["width"], out["height"]) == (960, 640)  # restored to the export frame
     assert json.loads(pipe.artifact(a)["inputs"])["frame"]["canvas_w"] == 1024
+
+
+# ------------------------------------------------------------------ review fixes (regressions)
+def test_editing_surfaces_flags_view_and_blocks_export(pipe):
+    ids = build_project(pipe)
+    pid, left = ids["pid"], ids["views"]["left"]
+    rows = [{"code": r["code"], "name": r["name"], "material": "CHANGED" if r["code"] == "COUNTER" else r["material"],
+             "visibility": r["visibility"], "box": json.loads(r["box"]) if r["box"] else None,
+             "shared": bool(r["shared"])} for r in pipe.regions(left)]
+    pipe.set_regions(left, rows)
+    assert pipe.view(left)["stale"] == 1 and pipe.artifact(ids["renders"]["left"])["stale"] == 1
+    assert pipe.artifact(ids["posts"]["left"])["stale"] == 1
+    assert pipe.export_blockers(pid)
+
+
+def test_material_or_concept_change_invalidates_primary_crops(pipe):
+    ids = build_project(pipe)
+    pid = ids["pid"]
+    assert pipe.crops(pid)
+    pipe.set_materials(pid, {"COUNTER": "marble"})
+    assert [c for c in pipe.crops(pid) if c["source"] == "primary_crop"] == []
+    pipe.approve_concept(ids["concept"])
+    new = pipe.render_view(ids["views"]["left"])
+    roles = [i["role"] for i in json.loads(pipe.artifact(new)["inputs"])["images"]]
+    assert not any(r.startswith("sample-") for r in roles)  # no stale samples sent
+
+
+def test_rerun_replays_edit_instruction_and_crop_choice(pipe, log):
+    pid = pipe.create_project("p")
+    pipe.save_brief(pid, BRIEF)
+    d = pipe.propose_directions(pid)
+    base = pipe.generate_concept(d[0])
+    log.fail_next = [UncertainTimeout("t")]
+    edit = pipe.edit_concept(base, "warmer")
+    assert pipe.artifact(edit)["run_status"] == "uncertain"
+    new = pipe.resolve_job(pipe.artifact(edit)["job_id"], "rerun")
+    a = pipe.artifact(new)
+    assert a["parent_id"] == base and "warmer" in a["prompt"]
+    # render: use_crops=False survives a rerun
+    pipe.set_materials(pid, {"a": 1})
+    pipe.approve_concept(base)
+    vid = pipe.add_view(pid, "front", demo.lineart_png("front"), primary=True)
+    log.fail_next = [UncertainTimeout("t")]
+    r = pipe.render_view(vid, use_crops=False)
+    r2 = pipe.resolve_job(pipe.artifact(r)["job_id"], "rerun")
+    assert json.loads(pipe.artifact(r2)["inputs"])["use_crops"] is False
+
+
+def test_post_from_other_light_group_cannot_be_kept_into_export(pipe):
+    ids = build_project(pipe)
+    pid, left = ids["pid"], ids["views"]["left"]
+    pipe.set_light(pid, "other", dict(LIGHT))
+    pipe.set_light_group(left, "other")
+    assert pipe.artifact(ids["posts"]["left"])["stale"] == 1
+    pipe.accept_stale(ids["posts"]["left"])  # user keeps it, but it was built for another group
+    assert any("'left'" in b for b in pipe.export_blockers(pid))
+
+
+def test_render_on_old_lineart_cannot_be_kept_into_export(pipe):
+    ids = build_project(pipe)
+    pid, right = ids["pid"], ids["views"]["right"]
+    pipe.replace_lineart(right, demo.lineart_png("right"))
+    for key in ("renders", "posts"):
+        pipe.accept_stale(ids[key]["right"])
+    pipe.store.update("views", right, stale=0, stale_reason=None)
+    assert any("older line art" in b for b in pipe.export_blockers(pid))
+
+
+def test_connection_error_is_uncertain_not_auto_retried():
+    from render_ai.providers.base import map_sdk_error
+
+    class APIConnectionError(Exception):
+        pass
+
+    assert isinstance(map_sdk_error(APIConnectionError("reset")), UncertainTimeout)
+    assert isinstance(map_sdk_error(ConnectionResetError("reset")), UncertainTimeout)
+
+
+def test_store_is_safe_across_threads(cfg):
+    import threading
+    s = Store(cfg.db_path, cfg.blob_dir)
+    pid = s.create_project("p")
+    errs = []
+
+    def worker(i):
+        try:
+            for k in range(20):
+                s.add_version(pid, f"k{i}", {"k": k})
+        except Exception as e:  # noqa: BLE001
+            errs.append(e)
+
+    ts = [threading.Thread(target=worker, args=(i,)) for i in range(4)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert not errs
+    assert all(s.current_version(pid, f"k{i}")[0] == 20 for i in range(4))
+    # a rollback in one thread never undoes another thread's committed work
+    with pytest.raises(RuntimeError):
+        with s.tx():
+            s.add_version(pid, "rb", {})
+            raise RuntimeError
+    assert s.current_version(pid, "rb") is None

@@ -73,18 +73,18 @@ def parse_retry_after(value: str | None, *, now: float | None = None) -> float |
 def map_sdk_error(exc: BaseException) -> BaseException:
     """Translate SDK exceptions without importing the SDKs (works with stubs too).
 
-    - 429 / 5xx / connection errors before send -> TransientError (retried, Retry-After honoured)
-    - timeouts -> UncertainTimeout (the job may have been billed; the user decides)
+    - 429 / 5xx -> TransientError (retried, Retry-After honoured)
+    - timeouts and connection errors -> UncertainTimeout: the request may already have been processed and
+      billed, so the user decides (never an automatic second paid call)
     - everything else -> ProviderError (not retried)
     """
     name = type(exc).__name__
     status = getattr(exc, "status_code", None)
     headers = getattr(getattr(exc, "response", None), "headers", None) or getattr(exc, "headers", None) or {}
     retry_after = parse_retry_after(headers.get("retry-after") if hasattr(headers, "get") else None)
-    if "Timeout" in name or isinstance(exc, TimeoutError):
+    if "Timeout" in name or isinstance(exc, (TimeoutError, ConnectionError)) or "APIConnection" in name \
+            or "ConnectionError" in name:
         return UncertainTimeout(f"Timed out; result unknown ({name}).")
     if status == 429 or (isinstance(status, int) and status >= 500) or "RateLimit" in name:
         return TransientError(f"{name} (status {status})", retry_after=retry_after)
-    if "ConnectionError" in name or "APIConnection" in name:
-        return TransientError(f"{name}: connection failed", retry_after=retry_after)
     return ProviderError(f"{name}: {str(exc)[:300]}")

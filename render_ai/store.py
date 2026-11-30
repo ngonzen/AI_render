@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import threading
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -98,16 +99,48 @@ class Store:
         self.blob_dir = Path(blob_dir)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.blob_dir.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(self.db_path, isolation_level=None, check_same_thread=False)
-        self.conn.row_factory = sqlite3.Row
-        self.conn.execute("PRAGMA foreign_keys=ON")
-        self.conn.execute("PRAGMA journal_mode=WAL")
+        self._local = threading.local()  # one connection + transaction state per thread (Streamlit sessions)
+        self._all: list[sqlite3.Connection] = []
         self.conn.executescript(SCHEMA)
-        self._depth = 0
-        self._pending_files: list[Path] = []
+
+    @property
+    def conn(self) -> sqlite3.Connection:
+        c = getattr(self._local, "conn", None)
+        if c is None:
+            c = sqlite3.connect(self.db_path, isolation_level=None, timeout=30)
+            c.row_factory = sqlite3.Row
+            c.execute("PRAGMA foreign_keys=ON")
+            c.execute("PRAGMA journal_mode=WAL")
+            self._local.conn, self._local.depth, self._local.pending = c, 0, []
+            self._all.append(c)
+        return c
+
+    @property
+    def _depth(self) -> int:
+        self.conn
+        return self._local.depth
+
+    @_depth.setter
+    def _depth(self, v: int) -> None:
+        self._local.depth = v
+
+    @property
+    def _pending_files(self) -> list[Path]:
+        self.conn
+        return self._local.pending
+
+    @_pending_files.setter
+    def _pending_files(self, v: list[Path]) -> None:
+        self._local.pending = v
 
     def close(self) -> None:
-        self.conn.close()
+        for c in self._all:
+            try:
+                c.close()
+            except sqlite3.Error:
+                pass
+        self._all.clear()
+        self._local = threading.local()
 
     # ---- transactions -------------------------------------------------------------------------
     @contextmanager
