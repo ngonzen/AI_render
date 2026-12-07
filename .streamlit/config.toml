@@ -1,2 +1,44 @@
 [client]
 toolbarMode = "minimal"
+
+# Theme tokens from DESIGN.md: navy-teal ink, bright green CTA, white canvas, hairline borders.
+# Finer details (pill buttons, tabs, cards, header band) live in render_ai/theme.py.
+[theme]
+base = "light"
+primaryColor = "#00ed64"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f9fbfa"
+textColor = "#001e2b"
+linkColor = "#00684a"
+borderColor = "#e1e5e8"
+showWidgetBorder = true
+baseRadius = "8px"
+buttonRadius = "full"
+baseFontSize = 14
+font = "'Euclid Circular A', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+headingFont = "'Euclid Circular A', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+headingFontWeights = [500, 500, 500, 600, 600, 600]
+codeFont = "'Source Code Pro', 'SF Mono', Menlo, Consolas, monospace"
+greenColor = "#00a35c"
+greenTextColor = "#00684a"
+greenBackgroundColor = "#c3f0d2"
+orangeColor = "#fa6e39"
+orangeTextColor = "#946f3f"
+orangeBackgroundColor = "#fff8e0"
+yellowTextColor = "#946f3f"
+yellowBackgroundColor = "#fff8e0"
+grayTextColor = "#5c6c7a"
+grayBackgroundColor = "#eceff1"
+
+# Sidebar = dark navy-teal band (DESIGN.md hero/footer colour).
+[theme.sidebar]
+backgroundColor = "#001e2b"
+secondaryBackgroundColor = "#1c2d38"
+textColor = "#ffffff"
+borderColor = "#1c2d38"
+primaryColor = "#00ed64"
+linkColor = "#00ed64"
+greenTextColor = "#00ed64"
+greenBackgroundColor = "#00684a"
+orangeTextColor = "#ffd27a"
+grayTextColor = "#a8b3bc"

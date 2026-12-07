@@ -25,12 +25,12 @@ SOURCE = {"ai": "AI", "manual": "thủ công", "imported": "nhập"}
 
 def run_label(status: str) -> str:
     text, color = RUN_STATUS.get(status, (status, "gray"))
-    return f":{color}[{text}]"
+    return f":{color}-badge[{text}]"
 
 
 def review_label(status: str) -> str:
     text, color = REVIEW_STATUS.get(status, (status, "gray"))
-    return f":{color}[{text}]"
+    return f":{color}-badge[{text}]"
 
 
 # --------------------------------------------------------------------------------------- translation

@@ -179,7 +179,8 @@ def test_new_project_shows_next_step_and_progress(app_env):
     at.sidebar.text_input[0].set_value("Demo")
     at.sidebar.button[0].click().run()
     assert not at.exception
-    assert any("Bước tiếp theo" in c.value and "brief" in c.value for c in at.caption)
+    band = [h.proto.body for h in at.get("html") if "rai-band" in h.proto.body and "<style>" not in h.proto.body]
+    assert band and "Tiếp theo" in band[0] and "brief" in band[0] and "OFFLINE" in band[0]
     assert any("Chưa có góc camera" in i.value for i in at.info)
 
 
@@ -209,3 +210,11 @@ def test_export_blockers_point_to_tabs(app_env):
     assert not at.exception
     assert any("đã đầy đủ" in s.value for s in at.success)
     assert ids["pid"]
+
+
+def test_header_band_escapes_and_marks_mode():
+    from render_ai.theme import header_band
+    html = header_band("<b>Tiệm</b>", "A", 2, True, None, None)
+    assert "&lt;b&gt;Tiệm&lt;/b&gt;" in html and "LIVE" in html and "Đã xuất" in html
+    html = header_band("P", "A", 1, False, "Lưu brief", "1 · Concept")
+    assert "OFFLINE" in html and "Lưu brief" in html and "1 · Concept" in html
