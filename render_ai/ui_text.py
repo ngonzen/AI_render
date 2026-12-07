@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-TABS = ["1 · Brief & concept", "2 · Camera", "3 · Render vật liệu", "4 · Hậu kỳ & duyệt", "5 · Xuất & lịch sử"]
+TABS = ["1 · Concept", "2 · Camera", "3 · Render", "4 · Hậu kỳ", "5 · Xuất"]
 
 RUN_STATUS = {
     "queued": ("Đang chờ", "gray"), "running": ("Đang chạy", "blue"), "done": ("Đã xong", "green"),
@@ -39,19 +39,19 @@ _RULES: list[tuple[str, str, int | None]] = [
     # export blockers
     (r"no approved concept", "Chưa duyệt concept nào", 0),
     (r"approved concept is out of date with the material table",
-     "Concept đã duyệt không còn khớp bảng vật liệu: duyệt lại concept", 0),
-    (r"no requested views", "Chưa có góc camera nào được chọn để xuất", 1),
+     "Concept lệch bảng vật liệu: duyệt lại", 0),
+    (r"no requested views", "Chưa có góc camera nào để xuất", 1),
     (r"view '(.+)' has no line art", "Góc '{0}' chưa có ảnh nét", 1),
     (r"view '(.+)' needs review \((.+)\)", "Góc '{0}' cần xem lại ({1})", 2),
-    (r"view '(.+)' has no approved current render", "Góc '{0}' chưa có render đã duyệt và còn hiệu lực", 2),
+    (r"view '(.+)' has no approved current render", "Góc '{0}' chưa có render đã duyệt", 2),
     (r"view '(.+)': render was built on an older line art image",
-     "Góc '{0}': render được tạo từ ảnh nét cũ, cần render lại", 2),
+     "Góc '{0}': render từ ảnh nét cũ, cần render lại", 2),
     (r"view '(.+)' render mixes design/material/concept versions",
-     "Góc '{0}': render dùng lẫn phiên bản thiết kế/vật liệu/concept, cần render lại", 2),
+     "Góc '{0}': render lẫn phiên bản, cần render lại", 2),
     (r"view '(.+)': post-processed image missing, not approved or built with an old lighting config",
-     "Góc '{0}': chưa có ảnh hậu kỳ đã duyệt theo cấu hình ánh sáng hiện tại", 3),
+     "Góc '{0}': chưa có hậu kỳ đã duyệt (ánh sáng hiện tại)", 3),
     (r"joint review of the whole set is missing or out of date",
-     "Chưa duyệt chung cả bộ ảnh, hoặc bộ ảnh đã thay đổi sau lần duyệt", 3),
+     "Chưa duyệt chung cả bộ (hoặc bộ đã đổi)", 3),
     # stale reasons
     (r"new design version: import line art and review", "phiên bản thiết kế mới: nhập lại ảnh nét và xem lại", None),
     (r"(.+) \(via render\)", "{0} (qua render)", None),
@@ -69,20 +69,20 @@ _RULES: list[tuple[str, str, int | None]] = [
     (r"Only a finished concept image can be approved\.", "Chỉ duyệt được concept đã có ảnh.", 0),
     (r"Save the material table before approving a concept\.", "Lưu bảng vật liệu trước khi duyệt concept.", 0),
     (r"View '(.+)' has no line art yet\.", "Góc '{0}' chưa có ảnh nét.", 1),
-    (r"Samples are cropped from the primary view's render\.", "Mẫu vật liệu chỉ được cắt từ render của góc chính.", 2),
+    (r"Samples are cropped from the primary view's render\.", "Chỉ cắt mẫu từ render góc chính.", 2),
     (r"Approve the primary render \(and make sure it is not stale\) before cropping samples\.",
-     "Duyệt render góc chính (và đảm bảo còn hiệu lực) trước khi cắt mẫu vật liệu.", 2),
+     "Duyệt render góc chính (còn hiệu lực) trước khi cắt mẫu.", 2),
     (r"Approve a concept before rendering views\.", "Duyệt một concept trước khi render các góc.", 0),
     (r"The approved concept is stale \(material table changed\): approve it again\.",
-     "Concept đã duyệt bị lỗi thời (bảng vật liệu đã đổi): hãy duyệt lại.", 0),
+     "Concept lỗi thời (bảng vật liệu đã đổi): duyệt lại.", 0),
     (r"No lighting configured for group '(.+)'\.", "Nhóm ánh sáng '{0}' chưa được cấu hình.", 3),
     (r"View '(.+)' needs an approved, non-stale render before post-processing\.",
-     "Góc '{0}' cần một render đã duyệt và còn hiệu lực trước khi hậu kỳ.", 2),
+     "Góc '{0}' cần render đã duyệt trước khi hậu kỳ.", 2),
     (r"No approved, non-stale render to fall back to\.", "Chưa có render đã duyệt để dùng thay thế.", 2),
     (r"Only a finished image can be approved \(run state is separate from review\)\.",
      "Chỉ duyệt được ảnh đã tạo xong.", None),
     (r"Artifact is stale \((.+)\): regenerate it or accept the stale state\.",
-     "Ảnh đã lỗi thời ({0}): tạo lại hoặc bấm 'Vẫn giữ'.", None),
+     "Ảnh đã lỗi thời ({0}): tạo lại hoặc bấm 'Giữ'.", None),
     (r"Shared details not reviewed: (.+)", "Chưa xác nhận các chi tiết dùng chung: {0}", 3),
     (r"Cannot review jointly yet: (.+)", "Chưa thể duyệt chung: {0}", 3),
     (r"Only a failed job can be retried\.", "Chỉ chạy lại được tác vụ bị lỗi.", None),
@@ -138,60 +138,60 @@ def workflow(pipe, pid: str) -> list[Step]:
     mat = s.current_version(pid, "material")
     concepts = pipe.artifacts(pid, "concept")
     if brief is None:
-        h = "Điền và lưu brief của dự án."
+        h = "Lưu brief."
     elif not pipe.directions(pid) and not concepts:
-        h = "Đề xuất 3 hướng thiết kế bằng AI, thêm hướng thủ công hoặc nhập concept có sẵn."
+        h = "Đề xuất hướng thiết kế hoặc nhập concept."
     elif not concepts:
-        h = "Chọn tối đa 3 hướng và bấm 'Tạo ảnh concept'."
+        h = "Chọn 1–3 hướng, bấm 'Tạo concept'."
     elif mat is None:
-        h = "Lưu bảng vật liệu (cần trước khi duyệt concept)."
+        h = "Lưu bảng vật liệu."
     elif concept is not None and concept["stale"]:
-        h = "Bảng vật liệu đã thay đổi: duyệt lại concept."
+        h = "Bảng vật liệu đã đổi: duyệt lại concept."
     else:
-        h = "Xem các concept, so sánh và bấm 'Duyệt' cho concept chọn."
+        h = "Duyệt một concept."
     out.append(("Brief & concept", concept is not None and not concept["stale"], h, 0))
 
     views = [v for v in pipe.views(pid) if v["requested"]]
     all_views = pipe.views(pid)
     if not all_views:
-        h, ok = "Thêm ảnh nét của từng góc camera xuất từ SketchUp.", False
+        h, ok = "Thêm ảnh nét các góc camera.", False
     elif not any(v["is_primary"] for v in all_views):
-        h, ok = "Đánh dấu một góc là góc chính (★) để cắt mẫu vật liệu cho các góc khác.", False
+        h, ok = "Chọn một góc chính ★.", False
     elif not views:
-        h, ok = "Chọn ít nhất một góc 'Có trong bộ xuất'.", False
+        h, ok = "Chọn ít nhất một góc để xuất.", False
     elif any(not v["lineart_image_id"] for v in views):
-        h, ok = "Một số góc chưa có ảnh nét: nhập lại ảnh nét.", False
+        h, ok = "Nhập lại ảnh nét cho góc còn thiếu.", False
     else:
-        h, ok = "Khai báo bề mặt/vật thể cho từng góc (nên làm trước khi render).", True
+        h, ok = "Khai báo bề mặt từng góc.", True
     out.append(("Camera", ok, h, 1))
 
     missing = [v["name"] for v in views if pipe.final_render(v["id"]) is None]
     if concept is None:
-        h = "Cần duyệt concept trước."
+        h = "Duyệt concept trước."
     elif missing:
         primary = next((v for v in views if v["is_primary"]), None)
         if primary and primary["name"] in missing:
-            h = f"Render và duyệt góc chính '{primary['name']}', rồi cắt mẫu vật liệu."
+            h = f"Render, duyệt góc chính '{primary['name']}' rồi cắt mẫu."
         else:
-            h = "Render và duyệt các góc còn thiếu: " + ", ".join(missing) + "."
+            h = "Render, duyệt: " + ", ".join(missing) + "."
     else:
-        h = "Mọi góc đã có render đã duyệt."
-    out.append(("Render vật liệu", bool(views) and not missing and concept is not None, h, 2))
+        h = "Đủ render đã duyệt."
+    out.append(("Render", bool(views) and not missing and concept is not None, h, 2))
 
     blockers = pipe.export_blockers(pid)
     post_ok = not blockers
     if post_ok:
-        h = "Bộ ảnh đã duyệt đầy đủ."
+        h = "Đã duyệt đủ."
     else:
         first = blockers[0]
         h = translate(first) + "."
         if fix_tab(first) != 3 and fix_tab(first) is not None:
-            h = "Hoàn tất các bước trước: " + h
-    out.append(("Hậu kỳ & duyệt chung", post_ok, h, 3))
+            h = "Bước trước: " + h
+    out.append(("Hậu kỳ & duyệt", post_ok, h, 3))
 
     exported = bool(pipe.exports(pid))
     out.append(("Xuất ZIP", post_ok and exported,
-                "Đặt tên bộ và bấm 'Xuất ZIP'." if post_ok else "Chưa thể xuất: còn điều kiện chưa đạt.", 4))
+                "Bấm 'Xuất ZIP'." if post_ok else "Chưa đủ điều kiện xuất.", 4))
 
     steps, current_set = [], False
     for title, ok, hint, tab in out:

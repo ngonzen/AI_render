@@ -15,7 +15,7 @@ def test_app_runs_and_creates_project(tmp_path, monkeypatch):
     assert not at.exception
     assert at.sidebar.selectbox[0].value
     assert len(at.tabs) == 5
-    assert any("OFFLINE" in w.value for w in at.sidebar.warning)
+    assert any("OFFLINE" in c.value for c in at.sidebar.caption)
 
 
 def test_app_renders_complete_project_without_errors(tmp_path, monkeypatch, cfg, log, sleeps):
