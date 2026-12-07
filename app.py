@@ -12,16 +12,12 @@ from render_ai.images import lineart_overlay, load_image
 from render_ai.pipeline import Pipeline
 from render_ai.providers import build_providers
 from render_ai.store import Store
+from render_ai.theme import CSS, header_band
 from render_ai.ui_text import (ICON, JOB_KIND, ROLE, SOURCE, TABS, next_step, review_label, run_label, translate,
                                with_tab, workflow)
 
 st.set_page_config(page_title="Render AI", page_icon="🏗️", layout="wide")
-st.html("""<style>
-[data-testid="stMainBlockContainer"] {padding-top: 2.5rem; padding-bottom: 2rem}
-[data-testid="stSidebarUserContent"] {padding-top: 1rem}
-h1 {font-size: 1.7rem !important; padding: 0 0 .25rem 0 !important}
-h4 {font-size: 1rem !important; padding: .25rem 0 0 0 !important}
-</style>""")
+st.html(CSS)
 
 
 @st.cache_resource
@@ -81,8 +77,8 @@ def img(image_id: str | None, caption: str = "", **kw):
 def badges(a) -> str:
     parts = [run_label(a["run_status"]), review_label(a["review_status"])]
     if a["stale"]:
-        parts.append(f":orange[⚠ {translate(a['stale_reason'] or '')}]")
-    out = " · ".join(parts)
+        parts.append(f":orange-badge[⚠ {translate(a['stale_reason'] or '')}]")
+    out = " ".join(parts)
     if a["error"]:
         out += f"  \n:red[{translate(a['error'])}]"
     return out
@@ -143,7 +139,6 @@ if not pid:
 design = pipe.current_design(pid)
 steps = workflow(pipe, pid)
 st.sidebar.markdown("  \n".join(f"{ICON[s.state]} {s.title}" for s in steps))
-st.sidebar.caption(f"Thiết kế **{design['code']}** (#{design['n']})")
 nxt = next_step(steps)
 
 pending = pipe.pending_decisions(pid)
@@ -157,8 +152,8 @@ if pending:
         if c2.button("Bỏ", key=f"ab{j['id']}"):
             do("Đang bỏ", pipe.resolve_job, j["id"], "abandon", ok="Đã bỏ tác vụ.")
 
-st.title(names[pid])
-st.caption(f"👉 Bước tiếp theo: **{nxt.hint}** (tab {TABS[nxt.tab]})" if nxt else "✅ Đã xuất bộ ảnh.")
+st.html(header_band(names[pid], design["code"], design["n"], pipe.p.live, nxt.hint if nxt else None,
+                    TABS[nxt.tab] if nxt else None))
 
 t1, t2, t3, t4, t5 = st.tabs([f"{ICON[s.state]} {t}" for s, t in zip(steps, TABS)])
 
