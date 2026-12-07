@@ -130,6 +130,9 @@ Bấm **＋ Dự án** (góc phải trên), gõ tên `Tiệm bánh mì Q1`, bấ
 | Vật liệu | `gỗ sồi, thép sơn đỏ` |
 | Giữ | mỗi dòng một thứ AI **không được đổi**: `mép quầy`, `khung sắt đỏ C01-C02`, `tường A trắng`, `hai bồn rửa` |
 
+Mỗi ô có **mũi tên ▾ xổ ra gợi ý phổ biến**: bấm chọn một gợi ý, hoặc **tự gõ tùy ý**. Ở ô **Màu** và **Vật liệu**, mỗi lần chọn
+sẽ **thêm vào danh sách** (cách nhau bằng dấu phẩy) thay vì thay thế. Ô **Giữ** có thêm danh sách gợi ý để thêm từng dòng.
+
 Ô **Giữ** rất quan trọng: AI sẽ được yêu cầu giữ nguyên các thứ này.
 
 ![Brief đã lưu. Mục Bảng vật liệu còn trống](anh/04-brief-da-luu.png){width=100%}
