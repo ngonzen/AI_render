@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Callable
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGridLayout, QInputDialog, QLineEdit,
                                QPlainTextEdit, QVBoxLayout, QWidget)
 
+from ..i18n import tr
 from ..images import lineart_overlay, load_image
 from . import suggestions as sg
 from ..ui_text import ROLE, SOURCE, review_label, run_label, translate, with_tab
@@ -53,11 +54,11 @@ class Page:
         self.w.run(text, fn, *args, ok=ok, **kw)
 
     def pick_file(self, title: str) -> tuple[bytes, str] | None:
-        path, _ = QFileDialog.getOpenFileName(self.w, title, "", IMG_FILTER)
+        path, _ = QFileDialog.getOpenFileName(self.w, tr(title), "", tr(IMG_FILTER))
         return (Path(path).read_bytes(), Path(path).name) if path else None
 
     def pick_files(self, title: str) -> list[tuple[bytes, str]]:
-        paths, _ = QFileDialog.getOpenFileNames(self.w, title, "", IMG_FILTER)
+        paths, _ = QFileDialog.getOpenFileNames(self.w, tr(title), "", tr(IMG_FILTER))
         return [(Path(p).read_bytes(), Path(p).name) for p in paths]
 
     def badges(self, a) -> QWidget:
@@ -166,12 +167,12 @@ class ConceptPage(Page):
         return column(*parts)
 
     def edit_intent(self, did, data):
-        text, ok = QInputDialog.getMultiLineText(self.w, "Sửa ý tưởng", "Ý tưởng", data["intent"])
+        text, ok = QInputDialog.getMultiLineText(self.w, tr("Sửa ý tưởng"), tr("Ý tưởng"), data["intent"])
         if ok and text != data["intent"]:
             self.run("Đang lưu", self.pipe.update_direction, did, {**data, "intent": text}, ok="Đã lưu ý tưởng.")
 
     def edit_ai(self, aid):
-        text, ok = QInputDialog.getText(self.w, "Sửa bằng AI", "Yêu cầu sửa (VD: đổi quầy sang gỗ óc chó)")
+        text, ok = QInputDialog.getText(self.w, tr("Sửa bằng AI"), tr("Yêu cầu sửa (VD: đổi quầy sang gỗ óc chó)"))
         if ok and text.strip():
             self.run("Đang sửa", self.pipe.edit_concept, aid, text.strip(), ok="Đã tạo bản sửa.")
 
@@ -198,8 +199,8 @@ class ConceptPage(Page):
         keep.setFixedHeight(70)
         keep_pick = QComboBox()
         keep_pick.addItem("＋ Thêm gợi ý…")
-        keep_pick.addItems(sg.MUST_KEEP)
-        keep_pick.activated.connect(lambda i: (keep.setPlainText(sg.apply_line(keep.toPlainText(), sg.MUST_KEEP[i - 1]))
+        keep_pick.addItems(sg.must_keep())
+        keep_pick.activated.connect(lambda i: (keep.setPlainText(sg.apply_line(keep.toPlainText(), sg.must_keep()[i - 1]))
                                                if i > 0 else None) or keep_pick.setCurrentIndex(0))
         keep_box = QWidget()
         kl = QVBoxLayout(keep_box)
@@ -354,7 +355,7 @@ class CameraPage(Page):
         return out
 
     def new_version(self):
-        code, ok = QInputDialog.getText(self.w, "Phiên bản thiết kế mới", "Mã phiên bản (VD: v2)")
+        code, ok = QInputDialog.getText(self.w, tr("Phiên bản thiết kế mới"), tr("Mã phiên bản (VD: v2)"))
         if ok and code.strip():
             self.run("Đang tạo", self.pipe.new_design_version, self.pid, code.strip(),
                      ok=f"Đã tạo phiên bản {code.strip()}.")
@@ -486,10 +487,11 @@ class RenderPage(Page):
                 thumbs.append(t)
             ms.add(grid(thumbs, 3))
         code = QComboBox()
-        code.addItems(codes)
+        for c_ in codes:
+            code.addItem(c_, c_)  # data = the real region code; the visible text may be translated
         if codes:
             ms.add(code)
-        ms.add(action_row("Thêm mẫu rời (vùng bị che)", lambda: self.loose(code.currentText()), enabled=bool(codes),
+        ms.add(action_row("Thêm mẫu rời (vùng bị che)", lambda: self.loose(code.currentData()), enabled=bool(codes),
                           tip="" if codes else "Khai báo bề mặt ở bước Camera trước"))
         out.append(ms)
         return out
@@ -649,7 +651,7 @@ class ExportPage(Page):
         return column(*parts)
 
     def save_zip(self, e):
-        path, _ = QFileDialog.getSaveFileName(self.w, "Lưu ZIP", f"{e['name']}_{e['id']}.zip", "ZIP (*.zip)")
+        path, _ = QFileDialog.getSaveFileName(self.w, tr("Lưu ZIP"), f"{e['name']}_{e['id']}.zip", "ZIP (*.zip)")
         if path:
             Path(path).write_bytes(self.pipe.export_zip(e["id"]))
             self.w.toast(f"Đã lưu {Path(path).name}.")

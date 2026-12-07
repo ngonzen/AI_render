@@ -8,6 +8,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from .i18n import language
+
 TABS = ["1 · Concept", "2 · Camera", "3 · Render", "4 · Hậu kỳ", "5 · Xuất"]
 
 RUN_STATUS = {
@@ -86,6 +88,8 @@ _RULES: list[tuple[str, str, int | None]] = [
     (r"Shared details not reviewed: (.+)", "Chưa xác nhận các chi tiết dùng chung: {0}", 3),
     (r"Cannot review jointly yet: (.+)", "Chưa thể duyệt chung: {0}", 3),
     (r"Only a failed job can be retried\.", "Chỉ chạy lại được tác vụ bị lỗi.", None),
+    (r"Project has jobs in progress or waiting for a decision\.",
+     "Không xoá được: dự án còn tác vụ đang chạy hoặc chờ quyết định.", None),
     (r"Job is not waiting for a decision\.", "Tác vụ này không còn chờ quyết định.", None),
 ]
 _COMPILED = [(re.compile(p), t, tab) for p, t, tab in _RULES]
@@ -93,7 +97,7 @@ _COMPILED = [(re.compile(p), t, tab) for p, t, tab in _RULES]
 
 def translate(msg: str) -> str:
     """Translate a known pipeline message to Vietnamese; nested messages (e.g. stale reasons) are translated too."""
-    return _match(msg)[0]
+    return msg if language() == "en" else _match(msg)[0]
 
 
 def fix_tab(msg: str) -> int | None:

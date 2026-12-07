@@ -5,16 +5,20 @@ from pathlib import Path
 
 from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QFont, QIcon, QPixmap
-from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QMainWindow,
-                               QScrollArea, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QMainWindow,
+                               QMessageBox, QScrollArea, QVBoxLayout, QWidget)
 
+from .. import i18n
 from ..errors import ExportBlocked, RenderAIError
 from ..pipeline import Pipeline
 from ..providers import build_providers
 from ..store import Store
+from ..i18n import tr
 from ..ui_text import JOB_KIND, next_step, run_label, translate, with_tab, workflow
 from .pages import PAGES, plain
 from .settings import Settings
+from .style import C
+from .translate_ui import retranslate
 from .widgets import GridCanvas, Runner, Toast, badges_row, banner, button, hbox, label
 
 CARD_SIZES = [200, 260, 320, 400]
@@ -46,6 +50,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Render AI")
         self.resize(1440, 900)
         self.setMinimumSize(1100, 700)
+        i18n.set_language(self.settings.language)
         self._build()
         self.toaster = Toast(self.centralWidget())
         projects = self.pipe.store.list_projects()
@@ -71,7 +76,7 @@ class MainWindow(QMainWindow):
         mark.setPixmap(QPixmap(str(ASSETS / "logo.png")).scaled(30, 30, Qt.KeepAspectRatio, Qt.SmoothTransformation))
         t.addWidget(mark)
         t.addSpacing(6)
-        logo = QLabel('render<span style="color:#5b4cdb">.</span>')
+        logo = QLabel(f'render<span style="color:{C["accent"]}">.</span>')
         logo.setObjectName("Logo")
         logo.setTextFormat(Qt.RichText)
         t.addWidget(logo)
@@ -91,6 +96,9 @@ class MainWindow(QMainWindow):
         t.addWidget(self.mode, 0, Qt.AlignVCenter)
         t.addSpacing(8)
         t.addWidget(button("＋ Dự án", "primary", slot=self.new_project))
+        t.addSpacing(6)
+        self.del_btn = button("🗑", "round", tip="Xoá dự án", slot=self.delete_project)
+        t.addWidget(self.del_btn)
         t.addSpacing(6)
         t.addWidget(button("⚙", "round", tip="Cài đặt: API key, model", slot=self.open_settings))
         v.addWidget(top)
@@ -123,6 +131,9 @@ class MainWindow(QMainWindow):
         self.rail_label.setParent(self.canvas)
         self.rail_label.hide()
         self.canvas.installEventFilter(self)
+        if hasattr(self, "rail_timer"):  # rebuild after a language/theme change: drop the timer of the old label
+            self.rail_timer.stop()
+            self.rail_timer.deleteLater()
         self.rail_timer = QTimer(self)
         self.rail_timer.setSingleShot(True)
         self.rail_timer.timeout.connect(self.rail_label.hide)
@@ -314,12 +325,47 @@ class MainWindow(QMainWindow):
             self.toaster.hide()
 
     def new_project(self):
-        name, ok = QInputDialog.getText(self, "Dự án mới", "Tên dự án (VD: Tiệm bánh mì Q1)")
+        name, ok = QInputDialog.getText(self, tr("Dự án mới"), tr("Tên dự án (VD: Tiệm bánh mì Q1)"))
         if ok and name.strip():
             def made(pid):
                 self.pid = pid
             self.run("Đang tạo", self.pipe.create_project, name.strip(), ok=f"Đã tạo '{name.strip()}'.",
                      on_done=made)
+
+    def confirm(self, text: str) -> bool:
+        box = QMessageBox(QMessageBox.Warning, tr("Xoá dự án này?"), tr(text), QMessageBox.NoButton, self)
+        yes = box.addButton(tr("Xoá"), QMessageBox.DestructiveRole)
+        box.addButton(tr("Huỷ"), QMessageBox.RejectRole)
+        box.exec()
+        return box.clickedButton() is yes
+
+    def delete_project(self):
+        if not self.pid:
+            return
+        row = self.pipe.store.one("SELECT name FROM projects WHERE id=?", (self.pid,))
+        name = row["name"] if row else ""
+        if not self.confirm(f"Xoá vĩnh viễn dự án '{name}' cùng toàn bộ ảnh, render và lịch sử xuất? Không thể hoàn tác."):
+            return
+        gone = self.pid
+
+        def done(_):
+            rest = [p["id"] for p in self.pipe.store.list_projects() if p["id"] != gone]
+            self.pid = rest[0] if rest else None
+            self.sel_dirs.clear()
+            self.joint_ok.clear()
+            self.sel_view = None
+            self.step = 0
+        self.run("Đang xoá", self.pipe.delete_project, gone, ok="Đã xoá dự án.", on_done=done)
+
+    def apply_look(self, rebuild: bool):
+        """Apply the language and theme from the settings; rebuild the static widgets when they changed."""
+        from .style import qss, set_theme
+        i18n.set_language(self.settings.language)
+        set_theme(self.settings.theme)
+        QApplication.instance().setStyleSheet(qss())
+        if rebuild:
+            self._build()
+            self.toaster = Toast(self.centralWidget())
 
     def open_settings(self):
         from .dialogs import SettingsDialog
@@ -337,7 +383,10 @@ class MainWindow(QMainWindow):
                 c.close()
             except Exception:  # noqa: BLE001 - closing best effort
                 pass
+        look_changed = (new.language, new.theme) != (self.settings.language, self.settings.theme)
         self.settings = new
+        if look_changed:
+            self.apply_look(rebuild=True)
         self.pipe = build_pipeline(new)
         self.pipe.recover()
         if new.resolved_data_dir() != old_dir:
@@ -351,6 +400,7 @@ class MainWindow(QMainWindow):
     def refresh(self, keep_panel: bool = False):
         pipe = self.pipe
         live = pipe.p.live
+        self.del_btn.setEnabled(self.pid is not None)
         self.mode.setText("● LIVE" if live else "● OFFLINE")
         self.mode.setProperty("live", "true" if live else "false")
         self.mode.setToolTip("Đang gọi API thật, có tính phí" if live else "Giả lập, không gọi API. Mở ⚙ Cài đặt.")
@@ -385,6 +435,7 @@ class MainWindow(QMainWindow):
             self._fill_bottom([], "")
             for b in self.rail_buttons:
                 b.setEnabled(False)
+            retranslate(self)
             self._place()
             return
         for b in self.rail_buttons:
@@ -453,6 +504,7 @@ class MainWindow(QMainWindow):
             else:
                 text = "✓ Đã xuất bộ ảnh"
         self._fill_bottom(page.actions(), text)
+        retranslate(self)  # before _place: English text has other widths, the floating bar is sized from it
         self._place()
 
     def _fill_bottom(self, actions, hint: str):
@@ -486,12 +538,15 @@ class MainWindow(QMainWindow):
 def make_app(argv=None):
     from PySide6.QtWidgets import QApplication
 
-    from .style import FONT, QSS
+    from .style import FONT, qss, set_theme
     app = QApplication.instance() or QApplication(argv or [])
+    st = Settings.load()
+    i18n.set_language(st.language)
+    set_theme(st.theme)
     app.setApplicationName("Render AI")
     app.setWindowIcon(QIcon(str(ASSETS / "logo.png")))
     app.setFont(QFont(FONT, 10))
-    app.setStyleSheet(QSS)
+    app.setStyleSheet(qss())
     return app
 
 

@@ -172,3 +172,135 @@ def test_brief_panel_saves_suggested_values(app, cfg, log, sleeps, home):
     next(b for b in w.panel_scroll.widget().findChildren(QPushButton) if b.text() == "Lưu brief").click()
     brief = pipe.brief(w.pid)
     assert brief["building_type"] == "tiệm bánh mì" and brief["materials"] == ["gỗ óc chó"]
+
+
+# ------------------------------------------------------------------------------------ delete / language / theme
+VI = "àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ"
+
+
+def _vietnamese_left(w):
+    """Texts still containing Vietnamese letters in the whole window (project names/user data aside)."""
+    from PySide6.QtWidgets import QAbstractButton, QComboBox, QLabel
+    found = []
+    for x in [w, *w.findChildren(QLabel), *w.findChildren(QAbstractButton), *w.findChildren(QComboBox)]:
+        texts = [x.toolTip()]
+        if isinstance(x, (QLabel, QAbstractButton)):
+            texts.append(x.text())
+        if isinstance(x, QComboBox) and x.objectName() != "ProjectPicker":
+            texts += [x.itemText(i) for i in range(x.count())]
+        found += [t for t in texts if any(c in VI for c in t.lower()) and "\n💡" not in t and not t.startswith("Constraints:")]  # stub data
+    return found
+
+
+def test_delete_project_from_window(app, cfg, log, sleeps, home, monkeypatch):
+    w, pipe, ids = _window(cfg, log, sleeps, home)
+    other = pipe.create_project("Other")
+    w.pid = ids["pid"]
+    folder = pipe.store.blob_dir / ids["pid"]
+    assert folder.is_dir()
+    monkeypatch.setattr(type(w), "confirm", lambda self, text: False)
+    w.delete_project()
+    assert pipe.store.one("SELECT 1 FROM projects WHERE id=?", (ids["pid"],))  # declined: nothing happens
+    monkeypatch.setattr(type(w), "confirm", lambda self, text: True)
+    w.delete_project()
+    assert pipe.store.one("SELECT 1 FROM projects WHERE id=?", (ids["pid"],)) is None
+    assert not folder.exists() and w.pid == other and w.toaster.text() == "Đã xoá dự án."
+    for t in ("views", "artifacts", "images", "versions", "directions", "design_versions", "exports", "jobs"):
+        assert pipe.store.one(f"SELECT 1 FROM {t} WHERE project_id=?", (ids["pid"],)) is None, t
+    monkeypatch.setattr(type(w), "confirm", lambda self, text: True)
+    w.delete_project()  # last project -> empty state
+    assert w.pid is None and not w.del_btn.isEnabled()
+
+
+def test_delete_refused_while_job_pending(app, cfg, log, sleeps, home, monkeypatch):
+    from render_ai.errors import StateError
+    w, pipe, ids = _window(cfg, log, sleeps, home)
+    s = pipe.store
+    s.insert("jobs", id="job_x", project_id=ids["pid"], kind="render", target="t", dedupe_key="k", status="uncertain",
+             created_at="2026-01-01", updated_at="2026-01-01")
+    with pytest.raises(StateError):
+        s.delete_project(ids["pid"])
+    assert s.one("SELECT 1 FROM projects WHERE id=?", (ids["pid"],))
+    monkeypatch.setattr(type(w), "confirm", lambda self, text: True)
+    w.delete_project()
+    assert "Không xoá được" in w.toaster.text() and w.toaster.property("tone") == "error"
+
+
+def test_settings_language_and_theme_roundtrip(home):
+    s = Settings.load()
+    assert (s.language, s.theme) == ("vi", "light")
+    s.language, s.theme = "en", "dark"
+    s.save()
+    t = Settings.load()
+    assert (t.language, t.theme) == ("en", "dark")
+    s.language, s.theme = "xx", "neon"
+    s.save()
+    assert (Settings.load().language, Settings.load().theme) == ("vi", "light")
+
+
+def test_i18n_phrases_and_fragments():
+    from render_ai import i18n
+    assert i18n.tr("Lưu brief") == "Lưu brief"  # Vietnamese mode: unchanged
+    i18n.set_language("en")
+    assert i18n.tr("Lưu brief") == "Save brief"
+    assert i18n.tr("Đã render 3 góc. ") == "Rendered 3 views. "
+    assert i18n.tr("Còn 2 chi tiết chưa xác nhận") == "Still 2 shared details unconfirmed"
+    assert i18n.tr("Bakery Q1") == "Bakery Q1"  # unknown text and user data pass through
+    from render_ai.ui_text import translate
+    assert translate("No brief saved yet.") == "No brief saved yet."  # pipeline English kept in English mode
+    i18n.set_language("vi")
+    assert translate("No brief saved yet.") == "Chưa lưu brief."
+
+
+def test_dark_theme_palette_and_qss():
+    from render_ai.desktop import style
+    style.set_theme("dark")
+    q = style.qss()
+    assert style.DARK["canvas"] in q and "{" in q and "{canvas}" not in q and style.LIGHT["panel"] not in q.replace("#ffffff", "")
+    assert style.C["panel"] == style.DARK["panel"]
+    style.set_theme("light")
+    assert style.C["panel"] == style.LIGHT["panel"] and style.LIGHT["canvas"] in style.qss()
+
+
+def test_english_window_has_no_vietnamese_left(app, cfg, log, sleeps, home):
+    from render_ai import i18n
+    from render_ai.desktop.main_window import MainWindow
+    from tests.conftest import make_pipe
+    from tests.helpers import build_project
+    pipe = make_pipe(cfg, log, sleeps)
+    build_project(pipe)
+    w = MainWindow(Settings(language="en"), pipe, sync=True)
+    w.resize(1440, 900)
+    assert i18n.language() == "en"
+    leftovers = []
+    for i in range(5):
+        w.go(i)
+        leftovers += [(i, t) for t in _vietnamese_left(w)]
+    w.set_ptab(1)
+    leftovers += [("steps", t) for t in _vietnamese_left(w)]
+    assert not leftovers, leftovers
+
+
+def test_switch_language_and_theme_rebuilds_window(app, cfg, log, sleeps, home):
+    from render_ai import i18n
+    from render_ai.desktop import style
+    w, pipe, ids = _window(cfg, log, sleeps, home)
+    assert w.ptab_props.text() == "Thuộc tính"
+    w.settings = Settings(language="en", theme="dark")
+    w.apply_look(rebuild=True)
+    w.refresh()
+    assert i18n.language() == "en" and style.C["panel"] == style.DARK["panel"]
+    assert w.ptab_props.text() == "Properties" and w.mode.text() == "● OFFLINE"
+    w.settings = Settings(language="vi", theme="light")
+    w.apply_look(rebuild=True)
+    w.refresh()
+    assert w.ptab_props.text() == "Thuộc tính" and style.C["panel"] == style.LIGHT["panel"]
+
+
+def test_short_words_only_translate_as_whole_text():
+    from render_ai import i18n
+    i18n.set_language("en")
+    assert i18n.tr("kính") == "glass" and i18n.tr("Giữ") == "Keep"
+    assert i18n.tr("Tiệm bánh mì góc phố") == "Tiệm bánh mì góc phố"
+    assert i18n.tr("Mặt tiền có kính") == "Mặt tiền có kính"
+    assert i18n.tr("sàn", exact=False) == "sàn"

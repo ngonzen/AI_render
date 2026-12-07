@@ -12,6 +12,7 @@ from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout,
                                QWidget)
 
+from ..i18n import tr
 from .style import C
 
 
@@ -179,7 +180,7 @@ class Section(QWidget):
         outer.setContentsMargins(0, 6, 0, 6)
         outer.setSpacing(8)
         head = QHBoxLayout()
-        self.title = label(title.upper(), name="PanelHeader")
+        self.title = label(tr(title).upper(), name="PanelHeader")
         self.toggle = button("—" if expanded else "+", "ghost", slot=self._flip)
         head.addWidget(self.title)
         head.addStretch(1)
@@ -345,7 +346,7 @@ class Toast(QLabel):
         self.setProperty("tone", tone)
         self.style().unpolish(self)
         self.style().polish(self)
-        self.setText(text)
+        self.setText(tr(text))
         self.adjustSize()
         p = self.parentWidget()
         self.move((p.width() - self.width()) // 2, 70)
