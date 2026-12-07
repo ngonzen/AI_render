@@ -122,3 +122,53 @@ def test_background_runner_keeps_ui_and_refreshes(app, cfg, log, sleeps, home):
         QTest.qWait(50)
     assert seen and set(seen) == {main}  # completion handled on the UI thread
     assert not w.runner.busy and w.bottom.isEnabled() and len(pipe.exports(ids["pid"])) == 1
+
+
+def test_bottom_bar_has_size_right_after_rebuild(app, cfg, log, sleeps, home):
+    """Regression: widgets added to a visible bar are shown lazily; sizing the bar before that collapsed it to a
+    tiny box on Windows (buttons and hint invisible)."""
+    w, pipe, ids = _window(cfg, log, sleeps, home)
+    w.show()
+    app.processEvents()
+    for step in (1, 2, 3, 4, 0):
+        w.go(step)  # no event processing in between, like a real click
+        assert w.bottom.width() > 200 and w.bottom.height() > 30, (step, w.bottom.size())
+
+
+def test_brief_suggestions_pick_or_type(app, cfg, log, sleeps, home):
+    from render_ai.desktop import suggestions as sg
+    from render_ai.desktop.widgets import SuggestBox
+    # data
+    for key in sg.BRIEF:
+        labels = [v for _, v in sg.items(key)]
+        assert len(labels) >= 5 and len(set(labels)) == len(labels), key
+    assert sg.apply("replace", "cũ", "mới") == "mới"
+    assert sg.apply("append", "gỗ sồi", "inox") == "gỗ sồi, inox"
+    assert sg.apply("append", "gỗ sồi, inox", "inox") == "gỗ sồi, inox"
+    assert sg.apply_line("a\nb", "c") == "a\nb\nc" and sg.apply_line("a", "a") == "a"
+    # widget: free typing stays, a pick replaces (single) or appends (list)
+    single = SuggestBox("tự gõ", sg.items("style"), "replace")
+    single.edit.textEdited.emit("tự gõ tay")
+    single.box.activated.emit(0)
+    assert single.text() == sg.items("style")[0][1]
+    many = SuggestBox("gỗ sồi", sg.items("materials"), "append")
+    many.box.activated.emit(3)
+    assert many.text() == "gỗ sồi, " + sg.items("materials")[3][1]
+    many.edit.textEdited.emit("gỗ sồi, đá lạ")  # typed text is kept, then extended by a pick
+    many.box.activated.emit(0)
+    assert many.text() == "gỗ sồi, đá lạ"  # "gỗ sồi" is already in the list: no duplicate
+
+
+def test_brief_panel_saves_suggested_values(app, cfg, log, sleeps, home):
+    from PySide6.QtWidgets import QPushButton
+    w, pipe, ids = _window(cfg, log, sleeps, home, build=False)
+    w.pid = pipe.create_project("P")
+    w.refresh()
+    from render_ai.desktop.widgets import SuggestBox
+    boxes = w.panel_scroll.widget().findChildren(SuggestBox)
+    assert len(boxes) == 7  # 5 single + colours + materials
+    boxes[0].box.activated.emit(0)
+    boxes[6].box.activated.emit(1)
+    next(b for b in w.panel_scroll.widget().findChildren(QPushButton) if b.text() == "Lưu brief").click()
+    brief = pipe.brief(w.pid)
+    assert brief["building_type"] == "tiệm bánh mì" and brief["materials"] == ["gỗ óc chó"]

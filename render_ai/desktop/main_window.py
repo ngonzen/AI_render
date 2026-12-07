@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QFont, QIcon, QPixmap
 from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QMainWindow,
                                QScrollArea, QVBoxLayout, QWidget)
@@ -121,6 +121,8 @@ class MainWindow(QMainWindow):
             self.rail_buttons.append(b)
         self.rail_label = label("", name="RailLabel")
         self.rail_label.setParent(self.canvas)
+        self.rail_label.hide()
+        self.canvas.installEventFilter(self)
         self.rail_timer = QTimer(self)
         self.rail_timer.setSingleShot(True)
         self.rail_timer.timeout.connect(self.rail_label.hide)
@@ -191,6 +193,11 @@ class MainWindow(QMainWindow):
         v.addWidget(bw, 1)
         self.setCentralWidget(root)
 
+    def eventFilter(self, obj, ev):
+        if obj is self.canvas and ev.type() == QEvent.Resize:
+            self._place()  # overlays are positioned against the canvas's real size
+        return super().eventFilter(obj, ev)
+
     def resizeEvent(self, e):
         super().resizeEvent(e)
         self._place()
@@ -206,6 +213,7 @@ class MainWindow(QMainWindow):
         self.top_chips.move(22, 18)
         self.toggle.adjustSize()
         self.toggle.move(cw - self.toggle.width() - 26, 18)
+        self.bottom.layout().activate()
         self.bottom.adjustSize()
         self.bottom.move((cw - self.bottom.width()) // 2, ch - self.bottom.height() - 22)
         for w in (self.rail, self.rail_label, self.top_chips, self.toggle, self.bottom):
@@ -457,14 +465,21 @@ class MainWindow(QMainWindow):
                 wd.deleteLater()
         h = label(hint)
         h.setMaximumWidth(420)
-        self.bottom_lay.addWidget(label("💬"))
+        icon = label("💬")
+        self.bottom_lay.addWidget(icon)
         self.bottom_lay.addWidget(h)
+        shown = [icon, h]
         for text, slot, enabled, primary, tip in actions:
             sep = QFrame()
             sep.setObjectName("BottomSep")
             sep.setFixedHeight(22)
+            btn = button(text, "primary" if primary else "", tip=tip, slot=slot, enabled=enabled)
             self.bottom_lay.addWidget(sep)
-            self.bottom_lay.addWidget(button(text, "primary" if primary else "", tip=tip, slot=slot, enabled=enabled))
+            self.bottom_lay.addWidget(btn)
+            shown += [sep, btn]
+        for wd in shown:  # children of a visible parent are shown lazily; the bar must be sized with them visible
+            wd.show()
+        self.bottom_lay.activate()
         self.bottom.setVisible(bool(actions) or bool(hint))
 
 

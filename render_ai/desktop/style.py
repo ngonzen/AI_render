@@ -11,7 +11,10 @@ C = {
     "red": "#d23a4a", "red_soft": "#fde7ea", "pink": "#e0457b",
 }
 
+from pathlib import Path
+
 FONT = "Segoe UI"
+CHEVRON = (Path(__file__).resolve().parent / "assets" / "chevron.png").as_posix()
 
 QSS = """
 * {{ font-family: "{font}", "Inter", "DejaVu Sans", sans-serif; font-size: 13px; color: {text}; }}
@@ -120,7 +123,10 @@ QDialog {{ background: {panel}; }}
 #Cell {{ border: 1px solid {line_strong}; border-radius: 8px; background: {panel}; }}
 #Cell:focus-within {{ border-color: {accent}; }}
 QLineEdit#CellEdit {{ border: none; padding: 0; background: transparent; font-weight: 600; }}
-QComboBox::drop-down {{ border: none; width: 22px; }}
+QComboBox::drop-down {{ border: none; width: 24px; subcontrol-position: center right; }}
+QComboBox::down-arrow {{ image: url({chevron}); width: 16px; height: 16px; }}
+QComboBox QLineEdit {{ border: none; padding: 0; background: transparent; }}
+QComboBox QAbstractItemView {{ border: 1px solid {line_strong}; background: {panel}; selection-background-color: {accent_soft}; selection-color: {accent}; outline: 0; padding: 4px; }}
 QSpinBox::up-button, QSpinBox::down-button {{ width: 0; border: none; }}
 #PanelScroll, #PanelScroll > QWidget > QWidget {{ background: {panel}; }}
-""".format(font=FONT, **C)
+""".format(font=FONT, chevron=CHEVRON, **C)
