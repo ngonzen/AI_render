@@ -179,7 +179,7 @@ def test_new_project_shows_next_step_and_progress(app_env):
     at.sidebar.text_input[0].set_value("Demo")
     at.sidebar.button[0].click().run()
     assert not at.exception
-    assert any("Bước tiếp theo" in i.value and "brief" in i.value for i in at.sidebar.info)
+    assert any("Bước tiếp theo" in c.value and "brief" in c.value for c in at.caption)
     assert any("Chưa có góc camera" in i.value for i in at.info)
 
 
