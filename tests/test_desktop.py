@@ -112,8 +112,13 @@ def test_background_runner_keeps_ui_and_refreshes(app, cfg, log, sleeps, home):
     w.run("Đang xuất", pipe.export, ids["pid"], "bg", ok="Đã xuất.")
     assert w.runner.busy and not w.bottom.isEnabled()
     w.run("again", pipe.export, ids["pid"], "bg2")  # refused while busy
-    for _ in range(100):
+    import threading
+    main = threading.get_ident()
+    seen = []
+    w.runner.busy_changed.connect(lambda *_: seen.append(threading.get_ident()))
+    for _ in range(400):
         if not w.runner.busy:
             break
         QTest.qWait(50)
+    assert seen and set(seen) == {main}  # completion handled on the UI thread
     assert not w.runner.busy and w.bottom.isEnabled() and len(pipe.exports(ids["pid"])) == 1

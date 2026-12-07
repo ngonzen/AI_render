@@ -31,6 +31,8 @@ jobs:
       - name: Build RenderAI.exe (PyInstaller)
         run: >
           pyinstaller --noconfirm --clean --windowed --name RenderAI
+          --icon render_ai/desktop/assets/logo.ico
+          --add-data "render_ai/desktop/assets;render_ai/desktop/assets"
           --collect-submodules render_ai --collect-submodules openai --collect-submodules google.genai
           --exclude-module streamlit --exclude-module pytest --exclude-module tkinter
           desktop_main.py
