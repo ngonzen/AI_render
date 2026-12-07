@@ -9,6 +9,9 @@ các ảnh nét SketchUp của cùng một thiết kế, hậu kỳ theo nhóm �
 
 ## App Windows (khuyên dùng)
 
+**Người mới:** đọc [docs/huong-dan/huong-dan-su-dung.md](docs/huong-dan/huong-dan-su-dung.md) (cài đặt, nhập API key, ví dụ
+từng bước có ảnh minh họa).
+
 Tải **RenderAI-Setup.exe** ở tab *Actions* → lần build mới nhất của workflow *Build Windows app* → mục
 *Artifacts* (`RenderAI-windows`), hoặc ở *Releases* khi có tag `v*`. Chạy file cài, không cần quyền admin,
 không cần cài Python. Bản *portable* (`RenderAI-portable.zip`) giải nén là chạy được `RenderAI.exe`.
