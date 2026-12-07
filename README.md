@@ -9,6 +9,12 @@ các ảnh nét SketchUp của cùng một thiết kế, hậu kỳ theo nhóm �
 
 ## Cài đặt (Windows)
 
+**Nhanh:** giải nén bộ cài (hoặc clone repo), bấm đúp `install.bat`. Script tìm Python 3.11+ (thiếu thì đề nghị
+cài bằng winget), tạo `.venv`, cài thư viện, tạo `.env` từ `.env.example` và lối tắt **Render AI** trên Desktop.
+Chạy lại an toàn: bước đã xong được bỏ qua, `.env` cũ giữ nguyên.
+
+**Thủ công:**
+
 ```bat
 git clone https://github.com/ngonzen/AI_render.git
 cd AI_render
