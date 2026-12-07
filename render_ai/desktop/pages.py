@@ -10,8 +10,9 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, Q
                                QPlainTextEdit, QVBoxLayout, QWidget)
 
 from ..images import lineart_overlay, load_image
+from . import suggestions as sg
 from ..ui_text import ROLE, SOURCE, review_label, run_label, translate, with_tab
-from .widgets import (Card, ImageBox, Section, action_row, badges_row, banner, button, dot_row, grid, hbox, label,
+from .widgets import (Card, SuggestBox, ImageBox, Section, action_row, badges_row, banner, button, dot_row, grid, hbox, label,
                       pil_bytes, suffix_field)
 
 if TYPE_CHECKING:
@@ -185,26 +186,34 @@ class ConceptPage(Page):
         for key, lab, ph in [("building_type", "Công trình", "tiệm bánh mì"), ("space", "Không gian", "mặt tiền"),
                              ("style", "Phong cách", "ấm, công nghiệp nhẹ"), ("lighting", "Ánh sáng", "nắng chiều"),
                              ("budget", "Ngân sách", "không bắt buộc")]:
-            e = QLineEdit(b.get(key, ""))
-            e.setPlaceholderText(ph)
+            e = SuggestBox(b.get(key, ""), sg.items(key), sg.mode(key), ph)
             form.addRow(lab, e)
             fields[key] = e
-        brand = QLineEdit(", ".join(b.get("brand_colors", [])))
-        brand.setPlaceholderText("#c0392b, #f5f5f5")
+        brand = SuggestBox(", ".join(b.get("brand_colors", [])), sg.items("brand_colors"), "append", "#c0392b, #f5f5f5")
         form.addRow("Màu", brand)
-        mats = QLineEdit(", ".join(b.get("materials", [])))
-        mats.setPlaceholderText("gỗ sồi, thép đỏ")
+        mats = SuggestBox(", ".join(b.get("materials", [])), sg.items("materials"), "append", "gỗ sồi, thép đỏ")
         form.addRow("Vật liệu", mats)
         keep = QPlainTextEdit("\n".join(b.get("must_keep", [])))
         keep.setPlaceholderText("Giữ nguyên, mỗi dòng một ý")
         keep.setFixedHeight(70)
-        form.addRow("Giữ", keep)
+        keep_pick = QComboBox()
+        keep_pick.addItem("＋ Thêm gợi ý…")
+        keep_pick.addItems(sg.MUST_KEEP)
+        keep_pick.activated.connect(lambda i: (keep.setPlainText(sg.apply_line(keep.toPlainText(), sg.MUST_KEEP[i - 1]))
+                                               if i > 0 else None) or keep_pick.setCurrentIndex(0))
+        keep_box = QWidget()
+        kl = QVBoxLayout(keep_box)
+        kl.setContentsMargins(0, 0, 0, 0)
+        kl.setSpacing(4)
+        kl.addWidget(keep)
+        kl.addWidget(keep_pick)
+        form.addRow("Giữ", keep_box)
         box = QWidget()
         box.setLayout(form)
         brief.add(box)
 
         def save_brief():
-            data = {k: e.text() for k, e in fields.items()}
+            data = {k: e.text().strip() for k, e in fields.items()}
             data.update(brand_colors=split(brand.text()), materials=split(mats.text()),
                         must_keep=[x.strip() for x in keep.toPlainText().splitlines() if x.strip()])
             self.run("Đang lưu", self.pipe.save_brief, self.pid, data, ok="Đã lưu brief.")

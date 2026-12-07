@@ -78,6 +78,42 @@ def hbox(*items, spacing: int = 8) -> QWidget:
     return w
 
 
+class SuggestBox(QWidget):
+    """Single-line field with a drop-down of common choices. Pick one or type anything.
+    mode 'replace': a pick replaces the text; 'append': a pick is added to the comma-separated list."""
+
+    def __init__(self, text: str, choices: list[tuple[str, str]], mode: str, placeholder: str = ""):
+        from PySide6.QtWidgets import QComboBox
+        super().__init__()
+        self.mode = mode
+        self.choices = choices
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.box = QComboBox()
+        self.box.setEditable(True)
+        self.box.setInsertPolicy(QComboBox.NoInsert)
+        self.box.setMaxVisibleItems(12)
+        for label_, value in choices:
+            self.box.addItem(label_, value)
+        self.box.setCurrentIndex(-1)
+        self.edit = self.box.lineEdit()
+        self.edit.setPlaceholderText(placeholder)
+        self.edit.setText(text)
+        self._before = text  # what the user typed; the combo overwrites the field with the label on a pick
+        self.edit.textEdited.connect(lambda t: setattr(self, "_before", t))
+        self.box.activated.connect(self._picked)
+        lay.addWidget(self.box)
+
+    def _picked(self, i: int):
+        from .suggestions import apply
+        self._before = apply(self.mode, self._before, self.box.itemData(i))
+        self.box.setCurrentIndex(-1)
+        self.edit.setText(self._before)
+
+    def text(self) -> str:
+        return self.edit.text()
+
+
 class Card(QFrame):
     def __init__(self, selected: bool = False):
         super().__init__()
