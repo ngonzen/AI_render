@@ -1,8 +1,10 @@
 """Main window: top bar, left step rail, grid canvas, right properties panel, floating bottom action bar."""
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QFont, QIcon, QPixmap
 from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QMainWindow,
                                QScrollArea, QVBoxLayout, QWidget)
 
@@ -16,6 +18,7 @@ from .settings import Settings
 from .widgets import GridCanvas, Runner, Toast, badges_row, banner, button, hbox, label
 
 CARD_SIZES = [200, 260, 320, 400]
+ASSETS = Path(__file__).resolve().parent / "assets"
 
 
 def build_pipeline(settings: Settings, providers=None) -> Pipeline:
@@ -64,6 +67,10 @@ class MainWindow(QMainWindow):
         top.setFixedHeight(58)
         t = QHBoxLayout(top)
         t.setContentsMargins(20, 0, 16, 0)
+        mark = QLabel()
+        mark.setPixmap(QPixmap(str(ASSETS / "logo.png")).scaled(30, 30, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        t.addWidget(mark)
+        t.addSpacing(6)
         logo = QLabel('render<span style="color:#5b4cdb">.</span>')
         logo.setObjectName("Logo")
         logo.setTextFormat(Qt.RichText)
@@ -467,6 +474,7 @@ def make_app(argv=None):
     from .style import FONT, QSS
     app = QApplication.instance() or QApplication(argv or [])
     app.setApplicationName("Render AI")
+    app.setWindowIcon(QIcon(str(ASSETS / "logo.png")))
     app.setFont(QFont(FONT, 10))
     app.setStyleSheet(QSS)
     return app

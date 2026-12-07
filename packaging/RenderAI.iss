@@ -18,6 +18,7 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\RenderAI.exe
+SetupIconFile=..\render_ai\desktop\assets\logo.ico
 ArchitecturesInstallIn64BitMode=x64compatible
 
 [Languages]

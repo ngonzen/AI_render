@@ -7,7 +7,7 @@ import traceback
 from typing import Callable
 
 from PIL import Image
-from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
+from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal, Slot
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout,
                                QWidget)
@@ -255,7 +255,7 @@ class Runner(QObject):
         self.pool = QThreadPool()
         self.pool.setMaxThreadCount(1)
         self.busy = False
-        self._keep: list[_Job] = []
+        self._current = None
 
     def submit(self, label_: str, fn, args, kw, on_done, on_error):
         if self.busy:
@@ -271,18 +271,27 @@ class Runner(QObject):
         self.busy = True
         self.busy_changed.emit(True, label_)
         job = _Job(fn, args, kw)
-        self._keep.append(job)
-
-        def finish(cb, val):
-            self.busy = False
-            self._keep.remove(job)
-            self.busy_changed.emit(False, "")
-            cb(val)
-
-        job.signals.done.connect(lambda v: finish(on_done, v))
-        job.signals.failed.connect(lambda e: finish(on_error, e))
+        self._current = (job, on_done, on_error)
+        # Bound slots of this QObject (main thread) => queued delivery back on the UI thread, never in the worker.
+        job.signals.done.connect(self._ok)
+        job.signals.failed.connect(self._err)
         self.pool.start(job)
         return True
+
+    @Slot(object)
+    def _ok(self, value):
+        self._finish(1, value)
+
+    @Slot(object)
+    def _err(self, exc):
+        self._finish(2, exc)
+
+    def _finish(self, which: int, value):
+        job, on_done, on_error = self._current
+        self._current = None
+        self.busy = False
+        self.busy_changed.emit(False, "")
+        (on_done if which == 1 else on_error)(value)
 
 
 class Toast(QLabel):
