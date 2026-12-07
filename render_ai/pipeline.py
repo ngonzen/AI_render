@@ -90,6 +90,9 @@ class Pipeline:
         self.new_design_version(pid, "v1")
         return pid
 
+    def delete_project(self, pid: str) -> None:
+        self.store.delete_project(pid)
+
     def save_brief(self, pid: str, brief: dict) -> int:
         return self.store.add_version(pid, "brief", brief)
 

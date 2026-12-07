@@ -33,6 +33,8 @@ FIELDS = [
     ("data_dir", "RENDER_AI_DATA_DIR", "Thư mục dữ liệu"),
     ("timeout_s", "RENDER_AI_TIMEOUT_S", "Timeout (giây)"),
     ("max_retries", "RENDER_AI_MAX_RETRIES", "Số lần thử lại"),
+    ("language", "RENDER_AI_LANG", "Ngôn ngữ"),
+    ("theme", "RENDER_AI_THEME", "Giao diện"),
 ]
 
 
@@ -48,6 +50,8 @@ class Settings:
     data_dir: str = ""
     timeout_s: int = Config.timeout_s
     max_retries: int = Config.max_retries
+    language: str = "vi"  # vi | en
+    theme: str = "light"  # light | dark
 
     @property
     def path(self) -> Path:
@@ -78,6 +82,10 @@ class Settings:
                     pass
             else:
                 setattr(s, name, raw)
+        if s.language not in ("vi", "en"):
+            s.language = "vi"
+        if s.theme not in ("light", "dark"):
+            s.theme = "light"
         return s
 
     def save(self) -> Path:

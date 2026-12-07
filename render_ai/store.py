@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import sqlite3
 import threading
 import uuid
@@ -18,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
+from .errors import StateError
 from .images import atomic_write, sniff_format
 
 ACTIVE_JOB_STATES = ("queued", "running", "uncertain", "interrupted")
@@ -200,6 +202,26 @@ class Store:
 
     def list_projects(self) -> list[sqlite3.Row]:
         return self.q("SELECT * FROM projects ORDER BY created_at DESC")
+
+    def delete_project(self, project_id: str) -> None:
+        """Remove a project with all its rows and image files. Refuses while a job is still active."""
+        if self.one("SELECT 1 FROM projects WHERE id=?", (project_id,)) is None:
+            raise KeyError(project_id)
+        with self.tx():
+            busy = self.one("SELECT 1 FROM jobs WHERE project_id=? AND status IN ('queued','running','uncertain','interrupted')",
+                            (project_id,))
+            if busy:
+                raise StateError("Project has jobs in progress or waiting for a decision.")
+            self.ex("DELETE FROM regions WHERE view_id IN (SELECT id FROM views WHERE project_id=?)", (project_id,))
+            for table in ("views", "artifacts", "directions", "design_versions", "versions", "images", "crops",
+                          "jobs", "joint_reviews", "exports"):
+                self.ex(f"DELETE FROM {table} WHERE project_id=?", (project_id,))
+            self.event(project_id, "project.deleted")
+            self.ex("DELETE FROM projects WHERE id=?", (project_id,))
+        folder = self.blob_dir / project_id
+        if folder.is_dir():
+            shutil.rmtree(folder, ignore_errors=True)
+        self.ex("DELETE FROM events WHERE project_id=? AND kind!='project.deleted'", (project_id,))
 
     def add_version(self, project_id: str, kind: str, data: dict) -> int:
         with self.tx():

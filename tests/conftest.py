@@ -51,3 +51,15 @@ def make_pipe(cfg, log, sleeps):
 @pytest.fixture
 def pipe(cfg, log, sleeps):
     return make_pipe(cfg, log, sleeps)
+
+
+@pytest.fixture(autouse=True)
+def reset_look():
+    """Language and theme are process-wide; every test starts (and leaves) Vietnamese + light."""
+    from render_ai import i18n
+    from render_ai.desktop.style import set_theme
+    i18n.set_language("vi")
+    set_theme("light")
+    yield
+    i18n.set_language("vi")
+    set_theme("light")

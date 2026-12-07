@@ -4,6 +4,8 @@ Every field is still free text: the user can pick a suggestion or type anything.
 comma-separated list (picking adds to it); the others hold one value (picking replaces it)."""
 from __future__ import annotations
 
+from ..i18n import tr
+
 # field key -> (mode, [(label, value)]). A plain string means label == value.
 BRIEF: dict[str, tuple[str, list]] = {
     "building_type": ("replace", [
@@ -33,9 +35,13 @@ MUST_KEEP = ["mép quầy", "khung kết cấu", "tường chính", "cửa chín
              "trần", "sàn", "bồn rửa", "đồ nội thất cố định"]
 
 
+def must_keep() -> list[str]:
+    return [tr(x) for x in MUST_KEEP]
+
+
 def items(key: str) -> list[tuple[str, str]]:
     """[(label, value)] for a brief field."""
-    return [(x, x) if isinstance(x, str) else x for x in BRIEF[key][1]]
+    return [(tr(x), tr(x)) if isinstance(x, str) else (tr(x[0]), x[1]) for x in BRIEF[key][1]]
 
 
 def mode(key: str) -> str:

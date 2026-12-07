@@ -5,10 +5,11 @@ import json
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QLabel,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QLabel,
                                QLineEdit, QPlainTextEdit, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QWidget)
 
+from ..i18n import LANGUAGES, tr
 from .settings import Settings, app_dir
 from .widgets import banner, button, hbox, label
 
@@ -23,6 +24,11 @@ class _Base(QDialog):
         self.lay.setSpacing(12)
         head = label(title, name="SectionTitle")
         self.lay.addWidget(head)
+
+    def showEvent(self, e):
+        from .translate_ui import retranslate
+        retranslate(self)
+        super().showEvent(e)
 
     def finish(self, ok_text: str = "Lưu") -> None:
         bb = QDialogButtonBox()
@@ -89,6 +95,16 @@ class SettingsDialog(_Base):
         self.retries.setRange(0, 10)
         self.retries.setValue(s.max_retries)
         form.addRow("Thử lại", self.retries)
+        self.lang = QComboBox()
+        for code, name in LANGUAGES.items():
+            self.lang.addItem(name, code)
+        self.lang.setCurrentIndex(max(0, self.lang.findData(s.language)))
+        form.addRow("Ngôn ngữ", self.lang)
+        self.theme = QComboBox()
+        self.theme.addItem("Sáng", "light")
+        self.theme.addItem("Tối", "dark")
+        self.theme.setCurrentIndex(max(0, self.theme.findData(s.theme)))
+        form.addRow("Giao diện", self.theme)
         box = QWidget()
         box.setLayout(form)
         self.lay.addWidget(box)
@@ -102,14 +118,15 @@ class SettingsDialog(_Base):
         self.finish("Lưu cài đặt")
 
     def pick_dir(self):
-        d = QFileDialog.getExistingDirectory(self, "Thư mục dữ liệu", self.data_dir.text() or str(app_dir()))
+        d = QFileDialog.getExistingDirectory(self, tr("Thư mục dữ liệu"), self.data_dir.text() or str(app_dir()))
         if d:
             self.data_dir.setText(d)
 
     def result_settings(self) -> Settings:
         s = Settings(openai_api_key=self.openai.text().strip(), gemini_api_key=self.gemini.text().strip(),
                      live=self.live.isChecked(), data_dir=self.data_dir.text().strip(),
-                     timeout_s=self.timeout.value(), max_retries=self.retries.value())
+                     timeout_s=self.timeout.value(), max_retries=self.retries.value(),
+                     language=self.lang.currentData(), theme=self.theme.currentData())
         for name, e in self.models.items():
             setattr(s, name, e.text().strip() or getattr(Settings, name))
         return s
@@ -118,7 +135,7 @@ class SettingsDialog(_Base):
         s = self.result_settings()
         miss = s.missing_for_live()
         if s.live and miss:
-            self.warn.setText("Chạy thật cần đủ hai key (" + ", ".join(miss) + "). Thiếu key thì app vẫn chạy giả lập.")
+            self.warn.setText(tr("Chạy thật cần đủ hai key (" + ", ".join(miss) + "). Thiếu key thì app vẫn chạy giả lập."))
             self.warn.show()
         else:
             self.warn.hide()
@@ -201,12 +218,12 @@ class RegionsDialog(_TableDialog):
         try:
             rows = self.rows()
         except ValueError:
-            self.err.setText("x0, y0, x1, y1 phải là số từ 0 đến 1.")
+            self.err.setText(tr("x0, y0, x1, y1 phải là số từ 0 đến 1."))
             self.err.show()
             return
         bad = [r["code"] for r in rows if r["visibility"] not in ("clear", "partial", "out")]
         if bad:
-            self.err.setText("Hiển thị phải là clear, partial hoặc out: " + ", ".join(bad))
+            self.err.setText(tr("Hiển thị phải là clear, partial hoặc out: ") + ", ".join(bad))
             self.err.show()
             return
         self.accept()
@@ -241,7 +258,7 @@ class AddViewDialog(_Base):
         self.finish("Thêm")
 
     def pick(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Ảnh nét", "", "Ảnh (*.png *.jpg *.jpeg)")
+        path, _ = QFileDialog.getOpenFileName(self, tr("Ảnh nét"), "", tr("Ảnh (*.png *.jpg *.jpeg)"))
         if path:
             self.data = Path(path).read_bytes()
             self.file.setText(Path(path).name)
@@ -250,7 +267,7 @@ class AddViewDialog(_Base):
 
     def try_accept(self):
         if not self.data or not self.name.text().strip():
-            self.err.setText("Cần chọn ảnh nét và nhập tên góc.")
+            self.err.setText(tr("Cần chọn ảnh nét và nhập tên góc."))
             self.err.show()
             return
         self.accept()
