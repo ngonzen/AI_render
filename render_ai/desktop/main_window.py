@@ -59,6 +59,7 @@ class MainWindow(QMainWindow):
 
         # top bar
         top = QFrame()
+        self.top = top
         top.setObjectName("TopBar")
         top.setFixedHeight(58)
         t = QHBoxLayout(top)
@@ -216,42 +217,52 @@ class MainWindow(QMainWindow):
     def cols(self) -> int:
         return max(1, (self.canvas_w() + 14) // (self.card_w + 40))
 
+    def _soon(self):
+        """Rebuild after the current signal returns: the widget that emitted it is deleted by the rebuild."""
+        if self.runner.sync:
+            self.refresh()
+        else:
+            QTimer.singleShot(0, self.refresh)
+
     def go(self, i: int):
         self.step = i
-        self.refresh()
+        self._soon()
         self.rail_label.show()
         self.rail_timer.start(1600)
 
     def set_zoom(self, d: int):
         self.zoom = max(0, min(len(CARD_SIZES) - 1, self.zoom + d))
-        self.refresh()
+        self._soon()
 
     def set_overlay(self, on: bool):
         self.overlay = on
-        self.refresh()
+        self._soon()
 
     def set_ptab(self, i: int):
         self.ptab = i
-        self.refresh()
+        self._soon()
 
     def toggle_dir(self, did: str, on: bool):
         (self.sel_dirs.add if on else self.sel_dirs.discard)(did)
-        self.refresh()
+        self._soon()
 
     def toggle_joint(self, code: str, on: bool):
         (self.joint_ok.add if on else self.joint_ok.discard)(code)
-        self.refresh(keep_panel=True)
+        if self.runner.sync:
+            self.refresh(keep_panel=True)
+        else:
+            QTimer.singleShot(0, lambda: self.refresh(keep_panel=True))
 
     def select_view(self, vid: str):
         self.sel_view = vid
-        self.refresh()
+        self._soon()
 
     def _pick_project(self, idx: int):
         self.pid = self.picker.itemData(idx)
         self.sel_dirs.clear()
         self.joint_ok.clear()
         self.sel_view = None
-        self.refresh()
+        self._soon()
 
     # ------------------------------------------------------------------------------------------- actions
     def run(self, text: str, fn, *args, ok: str | None = None, on_done=None, **kw):
@@ -273,13 +284,14 @@ class MainWindow(QMainWindow):
                 msg = f"Lỗi: {exc}"
             self.toast(msg, "error")
             self.refresh()
-        self.runner.submit(text, fn, args, kw, done, fail)
+        if not self.runner.submit(text, fn, args, kw, done, fail):
+            self.toast("Đang bận, đợi việc hiện tại xong rồi thử lại.", "error")
 
     def toast(self, text: str, tone: str = "ok"):
         self.toaster.show_text(text, tone)
 
     def _busy(self, on: bool, text: str):
-        for w in (self.scroll, self.panel, self.bottom, self.rail, self.picker):
+        for w in (self.scroll, self.panel, self.bottom, self.rail, self.top, self.top_chips, self.toggle):
             w.setEnabled(not on)
         if on:
             self.toaster.show_text(text + "…", "ok", 600000)
@@ -296,12 +308,20 @@ class MainWindow(QMainWindow):
 
     def open_settings(self):
         from .dialogs import SettingsDialog
+        if self.runner.busy:
+            self.toast("Đợi việc hiện tại xong rồi mới đổi cài đặt.", "error")
+            return
         d = SettingsDialog(self, self.settings)
         if not d.exec():
             return
         new = d.result_settings()
         new.save()
         old_dir = self.settings.resolved_data_dir()
+        for c in self.pipe.store._all:
+            try:
+                c.close()
+            except Exception:  # noqa: BLE001 - closing best effort
+                pass
         self.settings = new
         self.pipe = build_pipeline(new)
         self.pipe.recover()

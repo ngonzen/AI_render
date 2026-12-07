@@ -259,7 +259,7 @@ class Runner(QObject):
 
     def submit(self, label_: str, fn, args, kw, on_done, on_error):
         if self.busy:
-            return
+            return False
         if self.sync:
             try:
                 out = fn(*args, **kw)
@@ -267,7 +267,7 @@ class Runner(QObject):
                 on_error(exc)
             else:
                 on_done(out)
-            return
+            return True
         self.busy = True
         self.busy_changed.emit(True, label_)
         job = _Job(fn, args, kw)
@@ -282,6 +282,7 @@ class Runner(QObject):
         job.signals.done.connect(lambda v: finish(on_done, v))
         job.signals.failed.connect(lambda e: finish(on_error, e))
         self.pool.start(job)
+        return True
 
 
 class Toast(QLabel):

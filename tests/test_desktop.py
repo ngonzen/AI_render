@@ -12,6 +12,9 @@ from render_ai.desktop.settings import Settings, mask  # noqa: E402
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("RENDER_AI_HOME", str(tmp_path / "home"))
+    monkeypatch.chdir(tmp_path)
+    for k in ("OPENAI_API_KEY", "GEMINI_API_KEY", "RENDER_AI_LIVE"):
+        monkeypatch.delenv(k, raising=False)
     return tmp_path / "home"
 
 
@@ -31,6 +34,15 @@ def test_settings_roundtrip_and_config(home):
     t.gemini_api_key = ""
     assert t.missing_for_live() == ["thiếu Gemini key"] and not t.to_config().live_ready
     assert mask("sk-test-1234567890") == "sk-…7890"
+
+
+def test_first_run_takes_keys_from_dotenv(home):
+    (home.parent / ".env").write_text("OPENAI_API_KEY=sk-from-env\nRENDER_AI_LIVE=1\n", encoding="utf-8")
+    s = Settings.load()
+    assert s.openai_api_key == "sk-from-env" and s.live
+    s.save()
+    (home.parent / ".env").write_text("OPENAI_API_KEY=other\n", encoding="utf-8")
+    assert Settings.load().openai_api_key == "sk-from-env"  # saved settings win afterwards
 
 
 @pytest.fixture
@@ -83,3 +95,25 @@ def test_empty_state_and_new_project(app, cfg, log, sleeps, home, monkeypatch):
     monkeypatch.setattr(QInputDialog, "getText", staticmethod(lambda *a, **k: ("Demo", True)))
     w.new_project()
     assert w.pid and w.picker.currentText() == "Demo" and w.rail_buttons[0].isEnabled()
+
+
+def test_background_runner_keeps_ui_and_refreshes(app, cfg, log, sleeps, home):
+    from PySide6.QtTest import QTest
+
+    from render_ai.desktop.main_window import MainWindow
+    from tests.conftest import make_pipe
+    from tests.helpers import build_project
+    pipe = make_pipe(cfg, log, sleeps)
+    ids = build_project(pipe)
+    w = MainWindow(Settings(), pipe, sync=False)
+    w.go(4)
+    QTest.qWait(50)
+    assert w.rail_buttons[4].isChecked()
+    w.run("Đang xuất", pipe.export, ids["pid"], "bg", ok="Đã xuất.")
+    assert w.runner.busy and not w.bottom.isEnabled()
+    w.run("again", pipe.export, ids["pid"], "bg2")  # refused while busy
+    for _ in range(100):
+        if not w.runner.busy:
+            break
+        QTest.qWait(50)
+    assert not w.runner.busy and w.bottom.isEnabled() and len(pipe.exports(ids["pid"])) == 1

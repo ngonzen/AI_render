@@ -59,7 +59,11 @@ class Settings:
     @classmethod
     def load(cls) -> "Settings":
         s = cls()
-        values = _read_env(s.path)
+        if s.path.is_file():
+            values = _read_env(s.path)
+        else:  # first run: take keys from .env next to the app / the environment (install.bat writes .env)
+            values = {**_read_env(Path(".env")), **{env: os.environ[env] for _, env, _ in FIELDS if env in os.environ}}
+            values.pop("RENDER_AI_DATA_DIR", None)
         for name, env, _ in FIELDS:
             if env not in values:
                 continue
