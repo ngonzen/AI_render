@@ -60,14 +60,14 @@ if exist ".env" (
 )
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\Render AI.lnk');" ^
-  "$s.TargetPath='%CD%\run_app.bat'; $s.WorkingDirectory='%CD%'; $s.WindowStyle=7; $s.Save()" >nul 2>&1
-if errorlevel 1 (echo     Khong tao duoc loi tat Desktop - mo run_app.bat de chay.) else (echo     Da tao loi tat "Render AI" tren Desktop.)
+  "$s.TargetPath='%CD%\run_desktop.bat'; $s.WorkingDirectory='%CD%'; $s.WindowStyle=7; $s.Save()" >nul 2>&1
+if errorlevel 1 (echo     Khong tao duoc loi tat Desktop - mo run_desktop.bat de chay.) else (echo     Da tao loi tat "Render AI" tren Desktop.)
 
 echo.
-echo === Xong. Mo "Render AI" tren Desktop hoac chay run_app.bat ===
+echo === Xong. Mo "Render AI" tren Desktop hoac chay run_desktop.bat (ban web: run_app.bat) ===
 choice /m "Mo app ngay"
 if errorlevel 2 exit /b 0
-start "" "%CD%\run_app.bat"
+start "" "%CD%\run_desktop.bat"
 exit /b 0
 
 :nopython

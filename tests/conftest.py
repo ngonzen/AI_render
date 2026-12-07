@@ -17,7 +17,12 @@ def offline(monkeypatch, request, tmp_path):
     for k in ("OPENAI_API_KEY", "GEMINI_API_KEY", "RENDER_AI_LIVE"):
         monkeypatch.delenv(k, raising=False)
 
-    def blocked(*a, **k):
+    real_connect = socket.socket.connect
+
+    def blocked(sock, address, *a, **k):
+        # Loopback stays allowed: on Windows asyncio builds socketpair() over 127.0.0.1 (Streamlit AppTest).
+        if isinstance(address, tuple) and address and address[0] in ("127.0.0.1", "::1", "localhost"):
+            return real_connect(sock, address, *a, **k)
         raise AssertionError("network access attempted in offline test suite")
 
     monkeypatch.setattr(socket.socket, "connect", blocked)
