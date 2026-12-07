@@ -1,0 +1,455 @@
+"""Main window: top bar, left step rail, grid canvas, right properties panel, floating bottom action bar."""
+from __future__ import annotations
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QMainWindow,
+                               QScrollArea, QVBoxLayout, QWidget)
+
+from ..errors import ExportBlocked, RenderAIError
+from ..pipeline import Pipeline
+from ..providers import build_providers
+from ..store import Store
+from ..ui_text import JOB_KIND, next_step, run_label, translate, with_tab, workflow
+from .pages import PAGES, plain
+from .settings import Settings
+from .widgets import GridCanvas, Runner, Toast, badges_row, banner, button, hbox, label
+
+CARD_SIZES = [200, 260, 320, 400]
+
+
+def build_pipeline(settings: Settings, providers=None) -> Pipeline:
+    cfg = settings.to_config()
+    return Pipeline(cfg, Store(cfg.db_path, cfg.blob_dir), providers or build_providers(cfg))
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, settings: Settings | None = None, pipeline: Pipeline | None = None, sync: bool = False):
+        super().__init__()
+        self.settings = settings or Settings.load()
+        self.pipe = pipeline or build_pipeline(self.settings)
+        self.pipe.recover()
+        self.runner = Runner(sync=sync)
+        self.runner.busy_changed.connect(self._busy)
+        self.pid: str | None = None
+        self.step = 0
+        self.zoom = 1
+        self.overlay = False
+        self.sel_dirs: set[str] = set()
+        self.sel_view: str | None = None
+        self.use_crops: dict[str, bool] = {}
+        self.joint_ok: set[str] = set()
+        self.export_name = "final"
+        self.setWindowTitle("Render AI")
+        self.resize(1440, 900)
+        self.setMinimumSize(1100, 700)
+        self._build()
+        self.toaster = Toast(self.centralWidget())
+        projects = self.pipe.store.list_projects()
+        self.pid = projects[0]["id"] if projects else None
+        self.refresh()
+
+    # ------------------------------------------------------------------------------------------- layout
+    def _build(self):
+        root = QWidget()
+        root.setObjectName("Root")
+        v = QVBoxLayout(root)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(0)
+
+        # top bar
+        top = QFrame()
+        top.setObjectName("TopBar")
+        top.setFixedHeight(58)
+        t = QHBoxLayout(top)
+        t.setContentsMargins(20, 0, 16, 0)
+        logo = QLabel('render<span style="color:#5b4cdb">.</span>')
+        logo.setObjectName("Logo")
+        logo.setTextFormat(Qt.RichText)
+        t.addWidget(logo)
+        t.addStretch(1)
+        self.picker = QComboBox()
+        self.picker.setObjectName("ProjectPicker")
+        self.picker.setSizeAdjustPolicy(QComboBox.AdjustToContents)
+        self.picker.activated.connect(self._pick_project)
+        t.addWidget(self.picker)
+        self.meta = label("", name="ProjectMeta")
+        t.addWidget(self.meta)
+        t.addWidget(button("✎", "ghost", tip="Đổi phiên bản thiết kế ở bước Camera", slot=lambda: self.go(1)))
+        t.addStretch(1)
+        self.mode = QLabel()
+        self.mode.setObjectName("ModePill")
+        self.mode.setFixedHeight(26)
+        t.addWidget(self.mode, 0, Qt.AlignVCenter)
+        t.addSpacing(8)
+        t.addWidget(button("＋ Dự án", "primary", slot=self.new_project))
+        t.addSpacing(6)
+        t.addWidget(button("⚙", "round", tip="Cài đặt: API key, model", slot=self.open_settings))
+        v.addWidget(top)
+
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
+
+        # canvas with floating overlays
+        self.canvas = GridCanvas()
+        cv = QVBoxLayout(self.canvas)
+        cv.setContentsMargins(0, 0, 0, 0)
+        cv.setSpacing(0)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }")
+        cv.addWidget(self.scroll)
+
+        self.rail = QWidget(self.canvas)
+        rl = QVBoxLayout(self.rail)
+        rl.setContentsMargins(0, 0, 0, 0)
+        rl.setSpacing(14)
+        self.rail_buttons = []
+        for i, P in enumerate(PAGES):
+            b = button(P.icon, "rail", tip=P.title, slot=lambda i=i: self.go(i))
+            b.setCheckable(True)
+            rl.addWidget(b)
+            self.rail_buttons.append(b)
+        self.rail_label = label("", name="RailLabel")
+        self.rail_label.setParent(self.canvas)
+        self.rail_timer = QTimer(self)
+        self.rail_timer.setSingleShot(True)
+        self.rail_timer.timeout.connect(self.rail_label.hide)
+
+        self.top_chips = QWidget(self.canvas)
+        tc = QHBoxLayout(self.top_chips)
+        tc.setContentsMargins(0, 0, 0, 0)
+        tc.setSpacing(8)
+        tc.addWidget(button("↶", "round", tip="Bước trước", slot=lambda: self.go(max(0, self.step - 1))))
+        tc.addWidget(button("↷", "round", tip="Bước sau", slot=lambda: self.go(min(len(PAGES) - 1, self.step + 1))))
+        zoom = QFrame()
+        zoom.setObjectName("Chip")
+        z = QHBoxLayout(zoom)
+        z.setContentsMargins(6, 2, 6, 2)
+        z.addWidget(button("−", "ghost", tip="Thu nhỏ ảnh", slot=lambda: self.set_zoom(-1)))
+        self.zoom_label = label("100%")
+        z.addWidget(self.zoom_label)
+        z.addWidget(button("+", "ghost", tip="Phóng to ảnh", slot=lambda: self.set_zoom(+1)))
+        tc.addWidget(zoom)
+
+        self.toggle = QFrame(self.canvas)
+        self.toggle.setObjectName("Toggle")
+        tg = QHBoxLayout(self.toggle)
+        tg.setContentsMargins(3, 3, 3, 3)
+        tg.setSpacing(0)
+        self.t_img = button("Ảnh", slot=lambda: self.set_overlay(False))
+        self.t_line = button("Nét", tip="Chồng ảnh nét lên render để kiểm tra camera", slot=lambda: self.set_overlay(True))
+        for b in (self.t_img, self.t_line):
+            b.setCheckable(True)
+            tg.addWidget(b)
+
+        self.bottom = QFrame(self.canvas)
+        self.bottom.setObjectName("BottomBar")
+        self.bottom_lay = QHBoxLayout(self.bottom)
+        self.bottom_lay.setContentsMargins(10, 6, 10, 6)
+        self.bottom_lay.setSpacing(6)
+
+        body.addWidget(self.canvas, 1)
+
+        # right panel
+        self.panel = QFrame()
+        self.panel.setObjectName("Panel")
+        self.panel.setFixedWidth(340)
+        pv = QVBoxLayout(self.panel)
+        pv.setContentsMargins(20, 6, 20, 12)
+        pv.setSpacing(4)
+        tabs = QWidget()
+        tabs.setObjectName("PanelTabs")
+        tl = QHBoxLayout(tabs)
+        tl.setContentsMargins(0, 0, 0, 0)
+        tl.setSpacing(18)
+        self.ptab_props = button("Thuộc tính", slot=lambda: self.set_ptab(0))
+        self.ptab_steps = button("Tiến độ", slot=lambda: self.set_ptab(1))
+        for b in (self.ptab_props, self.ptab_steps):
+            b.setCheckable(True)
+            tl.addWidget(b)
+        tl.addStretch(1)
+        pv.addWidget(tabs)
+        self.panel_scroll = QScrollArea()
+        self.panel_scroll.setObjectName("PanelScroll")
+        self.panel_scroll.setWidgetResizable(True)
+        pv.addWidget(self.panel_scroll, 1)
+        self.ptab = 0
+        body.addWidget(self.panel)
+
+        bw = QWidget()
+        bw.setLayout(body)
+        v.addWidget(bw, 1)
+        self.setCentralWidget(root)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._place()
+
+    def _place(self):
+        cw, ch = self.canvas.width(), self.canvas.height()
+        self.rail.adjustSize()
+        self.rail.move(22, max(80, (ch - self.rail.height()) // 2))
+        b = self.rail_buttons[self.step]
+        self.rail_label.adjustSize()
+        self.rail_label.move(22 + 52, self.rail.y() + b.y() + (b.height() - self.rail_label.height()) // 2)
+        self.top_chips.adjustSize()
+        self.top_chips.move(22, 18)
+        self.toggle.adjustSize()
+        self.toggle.move(cw - self.toggle.width() - 26, 18)
+        self.bottom.adjustSize()
+        self.bottom.move((cw - self.bottom.width()) // 2, ch - self.bottom.height() - 22)
+        for w in (self.rail, self.rail_label, self.top_chips, self.toggle, self.bottom):
+            w.raise_()
+        if hasattr(self, "toaster"):
+            self.toaster.raise_()
+
+    # ------------------------------------------------------------------------------------------- state
+    @property
+    def card_w(self) -> int:
+        return CARD_SIZES[self.zoom]
+
+    def canvas_w(self) -> int:
+        return max(300, self.canvas.width() - 110 - 40)
+
+    def cols(self) -> int:
+        return max(1, (self.canvas_w() + 14) // (self.card_w + 40))
+
+    def go(self, i: int):
+        self.step = i
+        self.refresh()
+        self.rail_label.show()
+        self.rail_timer.start(1600)
+
+    def set_zoom(self, d: int):
+        self.zoom = max(0, min(len(CARD_SIZES) - 1, self.zoom + d))
+        self.refresh()
+
+    def set_overlay(self, on: bool):
+        self.overlay = on
+        self.refresh()
+
+    def set_ptab(self, i: int):
+        self.ptab = i
+        self.refresh()
+
+    def toggle_dir(self, did: str, on: bool):
+        (self.sel_dirs.add if on else self.sel_dirs.discard)(did)
+        self.refresh()
+
+    def toggle_joint(self, code: str, on: bool):
+        (self.joint_ok.add if on else self.joint_ok.discard)(code)
+        self.refresh(keep_panel=True)
+
+    def select_view(self, vid: str):
+        self.sel_view = vid
+        self.refresh()
+
+    def _pick_project(self, idx: int):
+        self.pid = self.picker.itemData(idx)
+        self.sel_dirs.clear()
+        self.joint_ok.clear()
+        self.sel_view = None
+        self.refresh()
+
+    # ------------------------------------------------------------------------------------------- actions
+    def run(self, text: str, fn, *args, ok: str | None = None, on_done=None, **kw):
+        def done(out):
+            if ok:
+                self.toast(ok)
+            if on_done:
+                on_done(out)
+            self.refresh()
+
+        def fail(exc):
+            if isinstance(exc, ExportBlocked):
+                msg = "Không thể xuất:\n" + "\n".join(f"• {plain(with_tab(r))}" for r in exc.reasons)
+            elif isinstance(exc, RenderAIError):
+                msg = translate(str(exc))
+            elif isinstance(exc, (KeyError, ValueError)):
+                msg = f"Dữ liệu không hợp lệ: {exc}"
+            else:
+                msg = f"Lỗi: {exc}"
+            self.toast(msg, "error")
+            self.refresh()
+        self.runner.submit(text, fn, args, kw, done, fail)
+
+    def toast(self, text: str, tone: str = "ok"):
+        self.toaster.show_text(text, tone)
+
+    def _busy(self, on: bool, text: str):
+        for w in (self.scroll, self.panel, self.bottom, self.rail, self.picker):
+            w.setEnabled(not on)
+        if on:
+            self.toaster.show_text(text + "…", "ok", 600000)
+        else:
+            self.toaster.hide()
+
+    def new_project(self):
+        name, ok = QInputDialog.getText(self, "Dự án mới", "Tên dự án (VD: Tiệm bánh mì Q1)")
+        if ok and name.strip():
+            def made(pid):
+                self.pid = pid
+            self.run("Đang tạo", self.pipe.create_project, name.strip(), ok=f"Đã tạo '{name.strip()}'.",
+                     on_done=made)
+
+    def open_settings(self):
+        from .dialogs import SettingsDialog
+        d = SettingsDialog(self, self.settings)
+        if not d.exec():
+            return
+        new = d.result_settings()
+        new.save()
+        old_dir = self.settings.resolved_data_dir()
+        self.settings = new
+        self.pipe = build_pipeline(new)
+        self.pipe.recover()
+        if new.resolved_data_dir() != old_dir:
+            projects = self.pipe.store.list_projects()
+            self.pid = projects[0]["id"] if projects else None
+        self.toast("Đã lưu cài đặt." + ("" if self.pipe.p.live else
+                                         " Đang chạy giả lập (chưa bật API thật hoặc thiếu key)."))
+        self.refresh()
+
+    # ------------------------------------------------------------------------------------------- render
+    def refresh(self, keep_panel: bool = False):
+        pipe = self.pipe
+        live = pipe.p.live
+        self.mode.setText("● LIVE" if live else "● OFFLINE")
+        self.mode.setProperty("live", "true" if live else "false")
+        self.mode.setToolTip("Đang gọi API thật, có tính phí" if live else "Giả lập, không gọi API. Mở ⚙ Cài đặt.")
+        self.mode.style().unpolish(self.mode)
+        self.mode.style().polish(self.mode)
+        projects = pipe.store.list_projects()
+        self.picker.blockSignals(True)
+        self.picker.clear()
+        for p in projects:
+            self.picker.addItem(p["name"], p["id"])
+        if self.pid:
+            self.picker.setCurrentIndex(max(0, self.picker.findData(self.pid)))
+        self.picker.blockSignals(False)
+        self.zoom_label.setText(f"{int(self.card_w / CARD_SIZES[1] * 100)}%")
+        self.t_img.setChecked(not self.overlay)
+        self.t_line.setChecked(self.overlay)
+        self.toggle.setVisible(self.step == 2 and self.pid is not None)
+
+        if not self.pid:
+            self.picker.addItem("Chưa có dự án")
+            self.meta.setText("")
+            empty = QWidget()
+            lay = QVBoxLayout(empty)
+            lay.addStretch(1)
+            lay.addWidget(label("Tạo dự án đầu tiên", name="SectionTitle"), 0, Qt.AlignCenter)
+            lay.addWidget(label("Brief, concept → ảnh nét camera → render → hậu kỳ, duyệt → xuất ZIP", muted=True),
+                          0, Qt.AlignCenter)
+            lay.addWidget(button("＋ Dự án mới", "primary", slot=self.new_project), 0, Qt.AlignCenter)
+            lay.addStretch(2)
+            self.scroll.setWidget(empty)
+            self.panel_scroll.setWidget(QWidget())
+            self._fill_bottom([], "")
+            for b in self.rail_buttons:
+                b.setEnabled(False)
+            self._place()
+            return
+        for b in self.rail_buttons:
+            b.setEnabled(True)
+
+        design = pipe.current_design(self.pid)
+        steps = workflow(pipe, self.pid)
+        self.meta.setText(f"·  thiết kế {design['code']}  ·  {len(pipe.views(self.pid))} góc")
+        for i, (b, s) in enumerate(zip(self.rail_buttons, steps)):
+            b.setChecked(i == self.step)
+            b.setToolTip(f"{PAGES[i].title} · " + ("xong" if s.state == "done" else s.hint))
+        self.rail_label.setText(PAGES[self.step].title + (" ✓" if steps[self.step].state == "done" else ""))
+
+        page = PAGES[self.step](self)
+        content = QWidget()
+        cl = QVBoxLayout(content)
+        cl.setContentsMargins(96, 76, 40, 110)
+        cl.setSpacing(14)
+        pending = pipe.pending_decisions(self.pid)
+        if pending:
+            cl.addWidget(banner(f"{len(pending)} tác vụ chưa rõ kết quả. Chạy lại có thể tính phí lần nữa.", "warn"))
+            for j in pending:
+                cl.addWidget(hbox(badges_row(f":gray-badge[{JOB_KIND.get(j['kind'], j['kind'])}] "
+                                             + run_label(j["status"])),
+                                  button("Chạy lại", slot=lambda j=j: self.run(
+                                      "Đang chạy lại", pipe.resolve_job, j["id"], "rerun", ok="Đã chạy lại.")),
+                                  button("Bỏ", slot=lambda j=j: self.run(
+                                      "Đang bỏ", pipe.resolve_job, j["id"], "abandon", ok="Đã bỏ tác vụ.")), None))
+        cl.addWidget(page.canvas())
+        v = self.scroll.verticalScrollBar().value()
+        self.scroll.setWidget(content)
+        self.scroll.verticalScrollBar().setValue(v)
+
+        if not keep_panel or self.ptab == 1:
+            self.ptab_props.setChecked(self.ptab == 0)
+            self.ptab_steps.setChecked(self.ptab == 1)
+            pw = QWidget()
+            pl = QVBoxLayout(pw)
+            pl.setContentsMargins(0, 4, 0, 0)
+            pl.setSpacing(2)
+            if self.ptab == 0:
+                for sec in page.panel():
+                    pl.addWidget(sec)
+            else:
+                for i, s in enumerate(steps):
+                    icon = {"done": "✓", "current": "●", "todo": "○"}[s.state]
+                    row = button(f"{icon}   {PAGES[i].title}", "ghost", slot=lambda i=i: self.go(i))
+                    row.setStyleSheet("text-align:left; padding:10px 0; font-weight:600")
+                    pl.addWidget(row)
+                    if s.state != "done":
+                        pl.addWidget(label(s.hint, muted=True, wrap=True))
+            pl.addStretch(1)
+            pv = self.panel_scroll.verticalScrollBar().value()
+            self.panel_scroll.setWidget(pw)
+            self.panel_scroll.verticalScrollBar().setValue(pv)
+
+        nxt = next_step(steps)
+        hint = getattr(page, "hint", None)
+        text = hint() if callable(hint) else ""
+        if not text:
+            cur = steps[self.step]
+            if cur.state != "done":
+                text = cur.hint
+            elif nxt:
+                text = f"Bước này xong. Tiếp: {PAGES[nxt.tab].title}"
+            else:
+                text = "✓ Đã xuất bộ ảnh"
+        self._fill_bottom(page.actions(), text)
+        self._place()
+
+    def _fill_bottom(self, actions, hint: str):
+        while self.bottom_lay.count():
+            it = self.bottom_lay.takeAt(0)
+            wd = it.widget()
+            if wd:
+                wd.hide()
+                wd.setParent(None)
+                wd.deleteLater()
+        h = label(hint)
+        h.setMaximumWidth(420)
+        self.bottom_lay.addWidget(label("💬"))
+        self.bottom_lay.addWidget(h)
+        for text, slot, enabled, primary, tip in actions:
+            sep = QFrame()
+            sep.setObjectName("BottomSep")
+            sep.setFixedHeight(22)
+            self.bottom_lay.addWidget(sep)
+            self.bottom_lay.addWidget(button(text, "primary" if primary else "", tip=tip, slot=slot, enabled=enabled))
+        self.bottom.setVisible(bool(actions) or bool(hint))
+
+
+def make_app(argv=None):
+    from PySide6.QtWidgets import QApplication
+
+    from .style import FONT, QSS
+    app = QApplication.instance() or QApplication(argv or [])
+    app.setApplicationName("Render AI")
+    app.setFont(QFont(FONT, 10))
+    app.setStyleSheet(QSS)
+    return app
+
+
+__all__ = ["MainWindow", "build_pipeline", "make_app"]

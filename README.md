@@ -7,7 +7,20 @@ các ảnh nét SketchUp của cùng một thiết kế, hậu kỳ theo nhóm �
 > **Trạng thái:** phần mềm và toàn bộ test offline đã chạy. **Chưa kiểm chứng với API thật và ảnh SketchUp thật.**
 > Xem [docs/BAO_CAO_NGHIEM_THU.md](docs/BAO_CAO_NGHIEM_THU.md) để biết cái gì đã chạy, cái gì mô phỏng, cái gì đang chờ.
 
-## Cài đặt (Windows)
+## App Windows (khuyên dùng)
+
+Tải **RenderAI-Setup.exe** ở tab *Actions* → lần build mới nhất của workflow *Build Windows app* → mục
+*Artifacts* (`RenderAI-windows`), hoặc ở *Releases* khi có tag `v*`. Chạy file cài, không cần quyền admin,
+không cần cài Python. Bản *portable* (`RenderAI-portable.zip`) giải nén là chạy được `RenderAI.exe`.
+
+* **⚙ Cài đặt** (góc phải trên): nhập OpenAI (ChatGPT) key, Gemini key, tên model, bật *Gọi API thật*.
+  Lưu ở `%APPDATA%\RenderAI\settings.env`; dữ liệu dự án ở `%APPDATA%\RenderAI\data` (đổi được trong Cài đặt).
+* Thanh tròn bên trái: 5 bước Concept → Camera → Render → Hậu kỳ & duyệt → Xuất. Panel phải: thuộc tính của
+  bước; thanh tối phía dưới: việc tiếp theo và nút chính.
+* Chạy từ mã nguồn: `install.bat` rồi `run_desktop.bat` (hoặc `python -m render_ai.desktop`).
+  Bản web cũ vẫn chạy bằng `run_app.bat`.
+
+## Cài đặt từ mã nguồn (Windows)
 
 **Nhanh:** giải nén bộ cài (hoặc clone repo), bấm đúp `install.bat`. Script tìm Python 3.11+ (thiếu thì đề nghị
 cài bằng winget), tạo `.venv`, cài thư viện, tạo `.env` từ `.env.example` và lối tắt **Render AI** trên Desktop.
