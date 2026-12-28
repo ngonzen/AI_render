@@ -6,10 +6,13 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QLabel,
-                               QLineEdit, QPlainTextEdit, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout,
+                               QLineEdit, QPlainTextEdit, QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QWidget)
 
+from ..errors import RenderAIError
 from ..i18n import LANGUAGES, tr
+from ..sketchup import load_export
+from ..ui_text import translate
 from .settings import Settings, app_dir
 from .widgets import banner, button, hbox, label
 
@@ -230,6 +233,101 @@ class RegionsDialog(_TableDialog):
 
 
 # ------------------------------------------------------------------------------------------------ forms
+class SketchUpDialog(_Base):
+    """Pick which scenes of a SketchUp export become camera views."""
+
+    def __init__(self, parent, manifest: Path | None, primary: str | None, has_views: bool, max_bytes: int):
+        super().__init__(parent, "Nhập từ SketchUp")
+        self.primary_name, self.max_bytes = primary, max_bytes
+        self.export = None
+        self.checks: list[QCheckBox] = []
+        self.file = button("Chọn manifest.json…", slot=self.pick)
+        self.lay.addWidget(self.file)
+        scenes = QWidget()
+        self.scene_box = QVBoxLayout(scenes)
+        self.scene_box.setContentsMargins(0, 0, 0, 0)
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setWidget(scenes)
+        area.setFixedHeight(180)
+        self.lay.addWidget(area)
+        form = QFormLayout()
+        form.setSpacing(8)
+        self.main = QComboBox()
+        self.main.setObjectName("ProjectPicker")  # scene names are user data: never translated
+        form.addRow("Góc chính ★", self.main)
+        self.group = QLineEdit("default")
+        self.group.setToolTip("Áp dụng cho góc mới; góc đã có giữ nhóm cũ")
+        form.addRow("Nhóm sáng", self.group)
+        self.square = QCheckBox("Đệm khung vuông 1024 (khung gốc được khôi phục sau)")
+        form.addRow("", self.square)
+        self.version = QLineEdit()
+        self.version.setPlaceholderText("để trống nếu mô hình không đổi")
+        self.version.setVisible(has_views)
+        if has_views:
+            form.addRow("Phiên bản mới", self.version)
+        box = QWidget()
+        box.setLayout(form)
+        self.lay.addWidget(box)
+        self.err = banner("", "error")
+        self.err.hide()
+        self.lay.addWidget(self.err)
+        self.finish("Nhập")
+        if manifest:
+            self.load(manifest)
+
+    def pick(self):
+        path, _ = QFileDialog.getOpenFileName(self, tr("Bản xuất SketchUp"), "", "manifest.json (*.json)")
+        if path:
+            self.load(Path(path))
+
+    def load(self, manifest: Path):
+        for c in self.checks:
+            c.setParent(None)
+            c.deleteLater()
+        self.checks = []
+        self.main.clear()
+        self.err.hide()
+        try:
+            self.export = load_export(manifest, max_bytes=self.max_bytes)
+        except RenderAIError as exc:
+            self.export = None
+            self.fail(translate(str(exc)))
+            return
+        self.file.setText(f"{self.export.model} · {manifest.parent.name}")
+        for sc in self.export.scenes:
+            c = QCheckBox(sc.name.replace("&", "&&"))
+            c.setObjectName("SceneCheck")
+            c.setChecked(True)
+            self.scene_box.addWidget(c)
+            self.checks.append(c)
+            self.main.addItem(sc.name, sc.name)
+        if self.primary_name and self.main.findData(self.primary_name) < 0:
+            self.main.insertItem(0, f"{self.primary_name} ({tr('giữ')})", None)  # not in this export: keep it
+        self.main.setCurrentIndex(max(0, self.main.findData(self.primary_name)))
+
+    def fail(self, text: str):
+        self.err.setText(tr(text))
+        self.err.show()
+
+    def selected(self) -> list:
+        return [sc for sc, c in zip(self.export.scenes if self.export else [], self.checks) if c.isChecked()]
+
+    def try_accept(self):
+        chosen = self.selected()
+        if not chosen:
+            self.fail("Chọn ít nhất một scene.")
+        elif self.main.currentData() is not None and self.main.currentData() not in [sc.name for sc in chosen]:
+            self.fail("Góc chính phải nằm trong các scene được chọn.")
+        else:
+            self.accept()
+
+    def values(self) -> dict:
+        return {"scenes": self.selected(), "primary": self.main.currentData(),
+                "group": self.group.text().strip() or "default", "square": self.square.isChecked(),
+                "new_version": self.version.text().strip() or None}
+
+
 class AddViewDialog(_Base):
     def __init__(self, parent, primary_default: bool):
         super().__init__(parent, "Thêm / thay góc camera")

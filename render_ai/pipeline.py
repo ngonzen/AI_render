@@ -23,6 +23,7 @@ from .images import (FrameTransform, atomic_write, crop_region, encode_png, load
                      validate_result_image)
 from .providers.base import ImageInput, Providers
 from .retry import with_retry
+from .sketchup import Scene
 from .store import ACTIVE_JOB_STATES, Store, new_id, now
 
 MAX_SAMPLES = 8
@@ -335,16 +336,39 @@ class Pipeline:
 
     # ======================================================================================== staleness
     def _flag_where(self, where: str, args: tuple, reason: str) -> list[str]:
-        """Flag matching artifacts, then cascade to post images built from flagged renders."""
+        """Flag matching artifacts, then cascade to everything built from a flagged render: its post images and
+        the other views' renders that were synced to it."""
         s = self.store
         ids = [r["id"] for r in s.q(f"SELECT id FROM artifacts WHERE stale=0 AND {where}", args)]
         for i in ids:
             s.ex("UPDATE artifacts SET stale=1, stale_reason=? WHERE id=?", (reason, i))
-        for i in list(ids):
+        for i in ids:  # grows while iterating: primary render -> synced render -> its post image
             for r in s.q("SELECT id FROM artifacts WHERE kind='post' AND parent_id=? AND stale=0", (i,)):
                 s.ex("UPDATE artifacts SET stale=1, stale_reason=? WHERE id=?", (f"{reason} (via render)", r["id"]))
                 ids.append(r["id"])
+            for r in self._synced_to(i):
+                s.ex("UPDATE artifacts SET stale=1, stale_reason=? WHERE id=?", (reason, r["id"]))
+                ids.append(r["id"])
         return ids
+
+    def _synced_to(self, aid: str) -> list[sqlite3.Row]:
+        """Current renders that used this render as their materials/light reference."""
+        rows = self.store.q("SELECT id, inputs FROM artifacts WHERE kind='render' AND stale=0 AND inputs LIKE ?",
+                            (f'%"{aid}"%',))
+        return [r for r in rows if json.loads(r["inputs"]).get("sync_render_id") == aid]
+
+    def _primary_render_changed(self, view_id: str, keep: sqlite3.Row | None) -> None:
+        """The approved render of the primary view is now `keep` (None: there is none). Flag renders synced to any
+        other render of that view and drop the samples that were cut from one."""
+        reason = "primary render changed"
+        for old in self.store.q("SELECT id FROM artifacts WHERE kind='render' AND view_id=?", (view_id,)):
+            if keep is None or old["id"] != keep["id"]:
+                for r in self._synced_to(old["id"]):
+                    self._flag_where("id=?", (r["id"],), reason)
+        for c in self.store.q("SELECT c.id, i.parent_id FROM crops c JOIN images i ON i.id=c.image_id "
+                              "WHERE c.source_view_id=? AND c.source='primary_crop' AND c.valid=1", (view_id,)):
+            if keep is None or c["parent_id"] != keep["image_id"]:
+                self._invalidate_crop(c["id"], reason, spare=keep["id"] if keep is not None else None)
 
     def accept_stale(self, aid: str) -> None:
         """Explicit user decision: keep this artifact although an input changed."""
@@ -389,7 +413,7 @@ class Pipeline:
         return self.store.one("SELECT * FROM views WHERE id=?", (vid,))
 
     def add_view(self, pid: str, name: str, data: bytes, *, primary: bool = False, light_group: str = "default",
-                 canvas: tuple[int, int] | None = None) -> str:
+                 canvas: tuple[int, int] | None = None, camera: dict | None = None) -> str:
         """Import one camera export. The original bytes are kept; a normalised PNG is what gets sent."""
         s, d = self.store, self.current_design(pid)
         img = load_image(data, max_bytes=self.cfg.max_image_bytes, max_side=self.cfg.max_image_side)
@@ -401,9 +425,9 @@ class Pipeline:
         with s.tx():
             oid = s.add_image(pid, data, "lineart_original", width=img.width, height=img.height, meta={"view": name})
             lid = s.add_image(pid, encode_png(img), "lineart", width=img.width, height=img.height, parent_id=oid,
-                              meta={"view": name})
+                              meta={"view": name, **({"camera": camera} if camera else {})})
             if primary:
-                s.ex("UPDATE views SET is_primary=0 WHERE design_version_id=?", (d["id"],))
+                self._drop_primary(d["id"], keep=existing["id"] if existing else None)
             if existing:
                 vid = existing["id"]
                 s.update("views", vid, original_image_id=oid, lineart_image_id=lid,
@@ -415,6 +439,59 @@ class Pipeline:
                          light_group=light_group, lineart_image_id=lid, original_image_id=oid,
                          transform=_j(tf.to_dict()) if tf else None, created_at=now())
         return vid
+
+    def _drop_primary(self, design_id: str, keep: str | None) -> None:
+        for old in self.store.q("SELECT id FROM views WHERE design_version_id=? AND is_primary=1", (design_id,)):
+            if old["id"] != keep:
+                self._primary_render_changed(old["id"], None)
+        self.store.ex("UPDATE views SET is_primary=0 WHERE design_version_id=?", (design_id,))
+
+    def import_scenes(self, pid: str, scenes: list[Scene], *, primary: str | None = None,
+                      light_group: str = "default", canvas: tuple[int, int] | None = None,
+                      new_version: str | None = None) -> dict[str, list[str]]:
+        """Import the cameras of a SketchUp export in one transaction (all or nothing). A view with the same name
+        keeps its surfaces and light group and is only replaced if its picture changed. `primary` names the main
+        view; without it the current main view stays, or the first scene becomes it."""
+        for sc in scenes:  # reject the whole export before writing anything
+            load_image(sc.data, max_bytes=self.cfg.max_image_bytes, max_side=self.cfg.max_image_side)
+        out: dict[str, list[str]] = {"added": [], "updated": [], "unchanged": [], "missing": []}
+        with self.store.tx():
+            # a new design version starts without line art or padding, so remember how each view was framed
+            framed = {v["name"]: json.loads(v["transform"]) for v in self.views(pid) if v["transform"]}
+            if new_version:
+                self.new_design_version(pid, new_version)
+            before = {v["name"]: v for v in self.views(pid)}
+            current = next((n for n, v in before.items() if v["is_primary"]), None)
+            main = primary or current or (scenes[0].name if scenes else None)
+            for sc in scenes:
+                old = before.get(sc.name)
+                size = canvas
+                if sc.name in framed and size is None:
+                    t = framed[sc.name]
+                    size = (t["canvas_w"], t["canvas_h"])
+                if old is not None and self._same_picture(old, sc.data, size):
+                    out["unchanged"].append(sc.name)
+                    if sc.name == main and not old["is_primary"]:
+                        self._drop_primary(old["design_version_id"], keep=old["id"])
+                        self.store.update("views", old["id"], is_primary=1)
+                    continue
+                self.add_view(pid, sc.name, sc.data, primary=sc.name == main,
+                              light_group=old["light_group"] if old is not None else light_group,
+                              canvas=size, camera=sc.camera)
+                out["updated" if old is not None else "added"].append(sc.name)
+            names = {sc.name for sc in scenes}
+            out["missing"] = [n for n, v in before.items() if n not in names and v["requested"]]
+        return out
+
+    def _same_picture(self, view: sqlite3.Row, data: bytes, canvas: tuple[int, int] | None) -> bool:
+        if not view["lineart_image_id"]:
+            return False
+        t = json.loads(view["transform"]) if view["transform"] else None
+        if canvas != ((t["canvas_w"], t["canvas_h"]) if t else None):
+            return False
+        new = load_image(data, max_bytes=self.cfg.max_image_bytes, max_side=self.cfg.max_image_side)
+        old = self.lineart(view["id"])
+        return new.size == old.size and new.tobytes() == old.tobytes()
 
     def replace_lineart(self, vid: str, data: bytes) -> None:
         v = self.view(vid)
@@ -439,14 +516,23 @@ class Pipeline:
         for c in self.store.q("SELECT id FROM crops WHERE project_id=? AND source='primary_crop' AND valid=1", (pid,)):
             self._invalidate_crop(c["id"], reason)
 
-    def _invalidate_crop(self, crop_id: str, reason: str) -> None:
+    def _invalidate_crop(self, crop_id: str, reason: str, spare: str | None = None) -> None:
         s = self.store
         s.ex("UPDATE crops SET valid=0 WHERE id=?", (crop_id,))
         for a in s.q("SELECT id, view_id, inputs FROM artifacts WHERE kind='render'"):
-            if crop_id in [i.get("crop_id") for i in json.loads(a["inputs"]).get("images", [])]:
+            if a["id"] != spare and crop_id in [i.get("crop_id") for i in json.loads(a["inputs"]).get("images", [])]:
+                current = self._is_current_render(a["id"], a["view_id"]) if a["view_id"] else False
                 self._flag_where("id=?", (a["id"],), reason)
-                if a["view_id"]:
+                if current:  # an outdated attempt must not block the view's newer render
                     s.update("views", a["view_id"], stale=1, stale_reason=reason)
+
+    def _is_current_render(self, aid: str, vid: str) -> bool:
+        approved = self.final_render(vid)
+        if approved is not None:
+            return approved["id"] == aid
+        latest = self.store.one("SELECT id FROM artifacts WHERE view_id=? AND kind='render' "
+                                "ORDER BY created_at DESC, rowid DESC LIMIT 1", (vid,))
+        return latest is not None and latest["id"] == aid
 
     def set_light_group(self, vid: str, group: str) -> None:
         with self.store.tx():
@@ -559,11 +645,20 @@ class Pipeline:
                  {"image_id": concept["image_id"], "role": "concept", "concept_id": concept["id"]}]
         desc = [("lineart-target", f"line drawing of view '{v['name']}' (geometry and camera)"),
                 ("concept", "approved concept (palette, materials, mood only)")]
+        main = self.sync_source(vid) if use_crops else None
+        if main:
+            mv, mr = main
+            images.append(ImageInput(s.image_bytes(mr["image_id"]), "primary-render", "primary_render.png"))
+            order.append({"image_id": mr["image_id"], "role": "primary-render"})
+            what = "materials, colours and lighting" if mv["light_group"] == v["light_group"] else "materials only"
+            desc.append(("primary-render", f"approved render of the main view '{mv['name']}': match its {what}; "
+                                           "it shows another camera, so never copy its geometry or framing"))
+        fixed = len(images)
         regions = [dict(r) for r in self.regions(vid) if r["visibility"] != "out"]
         if use_crops:
             used = set()
             for r in regions:
-                if len(images) >= 2 + MAX_SAMPLES:
+                if len(images) >= fixed + MAX_SAMPLES:
                     break
                 c = self._crop_for(pid, r["code"])
                 if c and c["id"] not in used:
@@ -579,7 +674,7 @@ class Pipeline:
                  model=self.cfg.render_model, design_version_id=v["design_version_id"],
                  material_n=mat[0] if mat else None,
                  inputs=_j({"concept_id": concept["id"], "images": order, "frame": tf.to_dict() if tf else None,
-                            "use_crops": use_crops})),
+                            "use_crops": use_crops, "sync_render_id": main[1]["id"] if main else None})),
             payload={"use_crops": use_crops})
         if not created:
             return aid
@@ -598,6 +693,16 @@ class Pipeline:
         self._execute(jid, aid, lambda: prov.edit(prompt, images), image_kind="render", convert=convert,
                       parent_image=v["lineart_image_id"])
         return aid
+
+    def sync_source(self, vid: str) -> tuple[sqlite3.Row, sqlite3.Row] | None:
+        """(main view, its approved current render) that another view's render is matched against."""
+        v = self.view(vid)
+        if v["is_primary"]:
+            return None
+        main = self.store.one("SELECT * FROM views WHERE design_version_id=? AND is_primary=1",
+                              (v["design_version_id"],))
+        render = self.final_render(main["id"]) if main else None
+        return (main, render) if render else None
 
     def _crop_for(self, pid: str, code: str) -> sqlite3.Row | None:
         return self.store.one("SELECT * FROM crops WHERE project_id=? AND region_code=? AND valid=1 "
@@ -723,10 +828,16 @@ class Pipeline:
             self.store.ex("UPDATE artifacts SET review_status='pending' WHERE view_id=? AND kind=? AND id<>? "
                           "AND review_status='approved'", (a["view_id"], a["kind"], aid))
             self.store.update("artifacts", aid, review_status="approved", updated_at=now())
+            if a["kind"] == "render" and self.view(a["view_id"])["is_primary"]:
+                self._primary_render_changed(a["view_id"], a)
 
     def reject(self, aid: str) -> None:
         with self.store.tx():
+            a = self.artifact(aid)
+            was_approved = a["review_status"] == "approved"
             self.store.update("artifacts", aid, review_status="rejected", updated_at=now())
+            if was_approved and a["kind"] == "render" and self.view(a["view_id"])["is_primary"]:
+                self._primary_render_changed(a["view_id"], None)
 
     # ======================================================================================== joint review
     def shared_detail_codes(self, pid: str) -> list[str]:
@@ -829,6 +940,7 @@ class Pipeline:
                 "view": v["name"], "view_id": vid, "file": fname, "primary": bool(v["is_primary"]),
                 "image_id": art["image_id"], "artifact_id": art["id"], "step": step, "steps": steps,
                 "camera": {"lineart_image_id": v["lineart_image_id"], "original_image_id": v["original_image_id"],
+                           "sketchup": json.loads(s.image_row(v["lineart_image_id"])["meta"]).get("camera"),
                            "transform": json.loads(v["transform"]) if v["transform"] else None},
                 "render_artifact_id": render["id"], "render_image_id": render["image_id"],
                 "inputs": json.loads(render["inputs"]).get("images", []),

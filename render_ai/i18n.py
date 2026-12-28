@@ -23,6 +23,21 @@ def language() -> str:
 
 # Vietnamese phrase -> English. Keep fragments that are concatenated with data (numbers, names) as separate keys.
 EN: dict[str, str] = {
+    # --- SketchUp import and view sync
+    "⇩  Nhập từ SketchUp": "⇩  Import from SketchUp", "Nhập từ SketchUp": "Import from SketchUp",
+    "Nhập mọi scene đã xuất bằng plugin": "Import every scene exported by the plugin",
+    "Lưu plugin (.rbz)": "Save plugin (.rbz)", "Lưu plugin SketchUp": "Save SketchUp plugin",
+    "Cài trong SketchUp: Extensions > Extension Manager > Install Extension": "Install in SketchUp: Extensions > Extension Manager > Install Extension",
+    "Đã lưu plugin. Cài bằng Extension Manager của SketchUp.": "Plugin saved. Install it with SketchUp's Extension Manager.",
+    "Đã nhập: ": "Imported: ", " góc mới, ": " new views, ", " thay ảnh, ": " replaced, ", " không đổi.": " unchanged.",
+    " Không có trong bản xuất: ": " Not in the export: ",
+    " Chưa duyệt góc chính nên góc này chưa đồng bộ.": " The main view is not approved, so this view is not synced.",
+    "Đồng bộ theo góc chính": "Sync with the main view", "Chọn manifest.json…": "Choose manifest.json…",
+    "Bản xuất SketchUp": "SketchUp export", "Góc chính ★": "Main view ★",
+    "Áp dụng cho góc mới; góc đã có giữ nhóm cũ": "For new views; existing views keep their group",
+    "để trống nếu mô hình không đổi": "leave empty if the model is unchanged", "Phiên bản mới": "New version",
+    "Chọn ít nhất một scene.": "Select at least one scene.", "giữ": "keep",
+    "Góc chính phải nằm trong các scene được chọn.": "The main view must be one of the selected scenes.",
     # --- steps, tabs, statuses (ui_text)
     "Brief & concept": "Brief & concept", "Hậu kỳ & duyệt": "Post & review", "Hậu kỳ": "Post", "Xuất ZIP": "Export ZIP",
     "Xuất": "Export", "Xuất góc này": "Export this view", "Đang chờ": "Queued", "Đang chạy": "Running",

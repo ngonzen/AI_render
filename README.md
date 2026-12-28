@@ -126,4 +126,6 @@ tests/                 test offline (stub SDK, fixture); tests/test_live.py ch�
 demo/bakery/           dữ liệu demo tổng hợp (không phải ảnh SketchUp thật)
 ```
 
-Ngoài phạm vi MVP: mở rộng Rayonz, plugin SketchUp, nhập trực tiếp `.skp`, nhiều người dùng.
+Plugin SketchUp (xuất scene sang app): [hướng dẫn](docs/huong-dan-xuat-sketchup.md).
+
+Ngoài phạm vi MVP: mở rộng Rayonz, nhập trực tiếp `.skp`, nhiều người dùng.

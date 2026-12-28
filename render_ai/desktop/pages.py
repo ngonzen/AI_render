@@ -11,7 +11,9 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, Q
 
 from ..i18n import tr
 from ..images import lineart_overlay, load_image
+from ..sketchup import RBZ_NAME, build_rbz, latest_export
 from . import suggestions as sg
+from .settings import app_dir
 from ..ui_text import ROLE, SOURCE, review_label, run_label, translate, with_tab
 from .widgets import (Card, SuggestBox, ImageBox, Section, action_row, badges_row, banner, button, dot_row, grid, hbox, label,
                       pil_bytes, suffix_field)
@@ -326,9 +328,12 @@ class CameraPage(Page):
         ver.add(label("Khi mô hình SketchUp đổi. Mọi góc phải nhập lại ảnh nét.", muted=True, wrap=True))
         ver.add(action_row("Tạo phiên bản mới", self.new_version))
         views = {v["id"]: v for v in self.pipe.views(self.pid)}
+        su = Section("SketchUp", expanded=not views)
+        su.add(action_row("Lưu plugin (.rbz)", self.save_plugin,
+                          tip="Cài trong SketchUp: Extensions > Extension Manager > Install Extension"))
         v = views.get(self.w.sel_view)
         if v is None:
-            return [ver]
+            return [su, ver]
         info = Section(f"Góc: {v['name']}")
         info.add(dot_row("#5b4cdb" if v["is_primary"] else "#d9d4c7", "Góc chính" if v["is_primary"] else "Góc phụ",
                          f"nhóm sáng {v['light_group']}"))
@@ -351,6 +356,7 @@ class CameraPage(Page):
             regs.add(label(f"… và {len(rows) - 8} bề mặt khác", muted=True))
         regs.add(action_row("Sửa bảng bề mặt", lambda: self.edit_regions(v)))
         out.append(regs)
+        out.append(su)
         out.append(ver)
         return out
 
@@ -381,8 +387,35 @@ class CameraPage(Page):
                      light_group=f["group"], canvas=(1024, 1024) if f["square"] else None,
                      ok=f"Đã thêm góc '{f['name']}'.")
 
+    def save_plugin(self):
+        path, _ = QFileDialog.getSaveFileName(self.w, tr("Lưu plugin SketchUp"), RBZ_NAME, "SketchUp (*.rbz)")
+        if path:
+            self.run("Đang lưu", build_rbz, Path(path), ok="Đã lưu plugin. Cài bằng Extension Manager của SketchUp.")
+
+    def import_sketchup(self):
+        from .dialogs import SketchUpDialog
+        views = self.pipe.views(self.pid)
+        d = SketchUpDialog(self.w, latest_export(app_dir() / "inbox"),
+                           next((v["name"] for v in views if v["is_primary"]), None), bool(views),
+                           self.pipe.cfg.max_image_bytes)
+        if not d.exec():
+            return
+        f = d.values()
+
+        def done(res):
+            text = (f"Đã nhập: {len(res['added'])} góc mới, {len(res['updated'])} thay ảnh, "
+                    f"{len(res['unchanged'])} không đổi.")
+            if res["missing"]:
+                text += " Không có trong bản xuất: " + ", ".join(res["missing"])
+            self.w.toast(text)
+        self.w.run("Đang nhập", self.pipe.import_scenes, self.pid, f["scenes"], primary=f["primary"],
+                   light_group=f["group"], canvas=(1024, 1024) if f["square"] else None,
+                   new_version=f["new_version"], on_done=done)
+
     def actions(self):
-        return [("＋  Thêm góc", self.add_view, True, not self.pipe.views(self.pid), "Nhập ảnh nét SketchUp")]
+        return [("⇩  Nhập từ SketchUp", self.import_sketchup, True, not self.pipe.views(self.pid),
+                 "Nhập mọi scene đã xuất bằng plugin"),
+                ("＋  Thêm góc", self.add_view, True, False, "Nhập ảnh nét SketchUp")]
 
 
 # ===================================================================================================== 3 render
@@ -434,17 +467,20 @@ class RenderPage(Page):
 
     def render_one(self, v):
         use = self.w.use_crops.get(v["id"], True) and not v["is_primary"]
-        self.run("Đang render " + v["name"], self.pipe.render_view, v["id"], use_crops=use,
-                 ok=f"Đã render '{v['name']}'.")
+        ok = f"Đã render '{v['name']}'."
+        if use and self.pipe.sync_source(v["id"]) is None:
+            ok += " Chưa duyệt góc chính nên góc này chưa đồng bộ."
+        self.run("Đang render " + v["name"], self.pipe.render_view, v["id"], use_crops=use, ok=ok)
 
     def render_all(self, plan, names):
         pipe = self.pipe
+        use_crops = dict(self.w.use_crops)
 
         def work():
             good, errors = 0, []
             for vid in plan:
                 try:
-                    aid = pipe.render_view(vid)
+                    aid = pipe.render_view(vid, use_crops=use_crops.get(vid, True))
                     good += pipe.artifact(aid)["run_status"] == "done"
                 except Exception as exc:  # noqa: BLE001 - shown after the batch
                     errors.append(f"{names[vid]}: {translate(str(exc))}")
@@ -468,7 +504,7 @@ class RenderPage(Page):
         out.append(cs)
         views = pipe.views(pid)
         if views:
-            us = Section("Dùng mẫu cắt từ góc chính")
+            us = Section("Đồng bộ theo góc chính")
             for v in views:
                 cb = QCheckBox(v["name"] + (" ★ (góc chính, không dùng)" if v["is_primary"] else ""))
                 cb.setEnabled(not v["is_primary"])

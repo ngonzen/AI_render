@@ -33,6 +33,7 @@ jobs:
           pyinstaller --noconfirm --clean --windowed --name RenderAI
           --icon render_ai/desktop/assets/logo.ico
           --add-data "render_ai/desktop/assets;render_ai/desktop/assets"
+          --add-data "render_ai/sketchup_ext;render_ai/sketchup_ext"
           --collect-submodules render_ai --collect-submodules openai --collect-submodules google.genai
           --exclude-module streamlit --exclude-module pytest --exclude-module tkinter
           desktop_main.py
@@ -52,6 +53,9 @@ jobs:
           & $iscc "/DAppVersion=$ver" packaging\RenderAI.iss
           if ($LASTEXITCODE -ne 0) { throw "iscc failed" }
 
+      - name: SketchUp plugin
+        run: python -m render_ai.sketchup dist/RenderAI-SketchUp.rbz
+
       - name: Portable zip
         shell: pwsh
         run: Compress-Archive -Path dist\RenderAI -DestinationPath dist\RenderAI-portable.zip
@@ -62,6 +66,7 @@ jobs:
           path: |
             dist/RenderAI-Setup.exe
             dist/RenderAI-portable.zip
+            dist/RenderAI-SketchUp.rbz
           retention-days: 30
 
       - name: Release (tags only)
@@ -71,3 +76,4 @@ jobs:
           files: |
             dist/RenderAI-Setup.exe
             dist/RenderAI-portable.zip
+            dist/RenderAI-SketchUp.rbz

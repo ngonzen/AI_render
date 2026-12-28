@@ -3,6 +3,20 @@
 Mục tiêu: mọi camera của **cùng một lần chốt model** cho ảnh nét sạch, cùng khung, cùng tỷ lệ. Ảnh nét của từng
 camera quyết định phối cảnh và hình học của render, nên sai lệch ở bước này sẽ lan sang mọi bước sau.
 
+## Cách nhanh: plugin Render AI (xuất mọi scene một lần)
+1. Trong app, bước **Camera**, mục *SketchUp* bên phải: **Lưu plugin (.rbz)**.
+2. SketchUp: `Extensions > Extension Manager > Install Extension`, chọn file `.rbz`. Nếu SketchUp chặn extension chưa ký,
+   đổi *Loading Policy* trong Extension Manager sang *Identification* hoặc *Unrestricted*.
+3. Tạo mỗi camera thành một Scene, rồi chọn `Extensions > Xuất scene sang Render AI`. Plugin tạm chuyển sang kiểu nét
+   (nét đen, nền trắng, không bóng), xuất ảnh cạnh dài 2048 px kèm thông số camera, sau đó trả lại kiểu cũ.
+4. Trong app, bấm **Nhập từ SketchUp**. Bản xuất mới nhất được chọn sẵn. Góc trùng tên giữ nguyên bề mặt đã khai báo;
+   mô hình đổi thì điền *Phiên bản mới* để tạo phiên bản thiết kế.
+
+Sau khi render và duyệt **góc chính ★**, các góc còn lại được render kèm ảnh đó để giữ cùng vật liệu (và cùng ánh sáng
+nếu chung nhóm sáng). Duyệt một render góc chính khác thì các góc đã đồng bộ bị gắn cờ lỗi thời.
+
+Plugin **chưa được thử trong SketchUp thật**. Phần dưới là cách xuất tay, vẫn dùng được.
+
 ## Trước khi xuất
 1. Chốt model, lưu một bản có ngày (ví dụ `quan-banh-mi_2026-11-30.skp`). Mã phiên bản này nhập vào app dưới dạng
    *design version code*. Đổi model sau đó thì tạo phiên bản thiết kế mới trong app.

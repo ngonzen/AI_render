@@ -304,3 +304,17 @@ def test_short_words_only_translate_as_whole_text():
     assert i18n.tr("Tiệm bánh mì góc phố") == "Tiệm bánh mì góc phố"
     assert i18n.tr("Mặt tiền có kính") == "Mặt tiền có kính"
     assert i18n.tr("sàn", exact=False) == "sàn"
+
+
+def test_sketchup_dialog_imports_latest_export(app, cfg, log, sleeps, home, monkeypatch):
+    from render_ai.desktop import dialogs
+    from tests.test_sketchup import write_export
+    write_export(home / "inbox" / "a", names=("front", "left"))
+    w, pipe, _ = _window(cfg, log, sleeps, home, build=False)
+    w.pid = pipe.create_project("P")
+    w.go(1)
+    monkeypatch.setattr(dialogs.SketchUpDialog, "exec", lambda self: True)
+    from render_ai.desktop.pages import CameraPage
+    CameraPage(w).import_sketchup()
+    assert [v["name"] for v in pipe.views(w.pid)] == ["front", "left"]
+    assert "2 góc mới" in w.toaster.text()
