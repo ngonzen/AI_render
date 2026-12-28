@@ -19,7 +19,7 @@ def retranslate(root: QWidget) -> None:
             t = w.text()
             if t and tr(t) != t:
                 w.setText(tr(t))
-        elif isinstance(w, QAbstractButton):
+        elif isinstance(w, QAbstractButton) and w.objectName() != "SceneCheck":
             t = w.text()
             if t and tr(t) != t:
                 w.setText(tr(t))

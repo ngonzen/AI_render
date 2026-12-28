@@ -15,6 +15,10 @@ def selftest() -> int:
     for i in range(5):
         w.go(i)
     app.processEvents()
+    from pathlib import Path
+
+    from ..sketchup import build_rbz
+    assert build_rbz(Path(os.environ["RENDER_AI_HOME"]) / "plugin.rbz").stat().st_size > 1000
     import openai  # noqa: F401  - live providers must be bundled too
     from google import genai  # noqa: F401
     print("selftest ok")
