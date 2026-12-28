@@ -384,7 +384,8 @@ class MainWindow(QMainWindow):
         def failed(exc):
             if not silent:
                 self.toast(translate(str(exc)), "error")
-        self.update_runner.submit("", update.check, (), {}, found, failed)
+        if not self.update_runner.submit("", update.check, (), {}, found, failed) and not silent:
+            self.toast("Đang kiểm tra, đợi một chút.", "error")
 
     def offer_update(self, release):
         installable = sys.platform == "win32" and getattr(sys, "frozen", False)
@@ -400,7 +401,11 @@ class MainWindow(QMainWindow):
             self.run("Đang tải bản mới", update.download, release, on_done=self.start_installer)
 
     def start_installer(self, path):
-        os.startfile(path)  # noqa: S606 - Windows only, a file this app just downloaded and verified
+        try:
+            os.startfile(path)  # noqa: S606 - Windows only, a file this app just downloaded and verified
+        except OSError:
+            self.toast("Không chạy được bộ cài.", "error")
+            return
         QApplication.instance().quit()
 
     def open_settings(self):
