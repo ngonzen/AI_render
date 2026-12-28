@@ -7,7 +7,7 @@ import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps, UnidentifiedImageError
 
 from .errors import ImageError
 
@@ -162,6 +162,17 @@ def crop_region(img: Image.Image, box: tuple[float, float, float, float], *, nor
     if x1 - x0 < 2 or y1 - y0 < 2:
         raise ImageError("Crop region is empty or outside the frame.")
     return img.crop((round(x0), round(y0), round(x1), round(y1)))
+
+
+def paste_region(base: Image.Image, changed: Image.Image, box: tuple[float, float, float, float],
+                 *, feather: float = 0.01) -> Image.Image:
+    """`base` with only the normalised box taken from `changed`, edges blended."""
+    w, h = base.size
+    x0, y0, x1, y1 = box[0] * w, box[1] * h, box[2] * w, box[3] * h
+    soft = max(1, round(feather * max(w, h)))
+    mask = Image.new("L", base.size, 0)
+    ImageDraw.Draw(mask).rectangle((x0 - soft, y0 - soft, x1 + soft, y1 + soft), fill=255)
+    return Image.composite(changed.convert("RGB"), base.convert("RGB"), mask.filter(ImageFilter.GaussianBlur(soft / 2)))
 
 
 def lineart_overlay(render: Image.Image, lineart: Image.Image, opacity: float = 0.55,

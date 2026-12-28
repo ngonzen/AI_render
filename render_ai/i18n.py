@@ -23,6 +23,10 @@ def language() -> str:
 
 # Vietnamese phrase -> English. Keep fragments that are concatenated with data (numbers, names) as separate keys.
 EN: dict[str, str] = {
+    # --- edit a render with words
+    "✏ Sửa bằng lời": "✏ Edit with words", "Sửa bằng lời": "Edit with words",
+    "Yêu cầu sửa (VD: bỏ chậu cây)": "Change to make (e.g. remove the plant pot)", "Cả ảnh": "Whole image",
+    "Vùng sửa": "Area to change",
     # --- style presets, references, export finishing
     "Địa Trung Hải": "Mediterranean", "vintage retro": "vintage retro", "cổ điển": "classic",
     "Bỏ ảnh tham chiếu": "Remove reference image", "Đã bỏ ảnh tham chiếu.": "Reference image removed.",
