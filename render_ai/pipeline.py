@@ -18,6 +18,7 @@ from PIL import Image
 
 from . import prompts
 from .config import Config
+from .finishing import Finish, apply_finish
 from .errors import (ExportBlocked, ImageError, ProviderError, RenderAIError, StateError, UncertainTimeout)
 from .images import (FrameTransform, atomic_write, crop_region, encode_png, load_image, pad_to_canvas,
                      validate_result_image)
@@ -27,6 +28,7 @@ from .sketchup import Scene
 from .store import ACTIVE_JOB_STATES, Store, new_id, now
 
 MAX_SAMPLES = 8
+MAX_REFERENCES = 3  # style / material pictures; line-art sketches are not counted
 DONE_STATES = ("done", "imported")
 
 
@@ -106,8 +108,15 @@ class Pipeline:
     def add_reference(self, pid: str, data: bytes, role: str, name: str = "reference") -> str:
         img = load_image(data, max_bytes=self.cfg.max_image_bytes, max_side=self.cfg.max_image_side)
         with self.store.tx():
+            if role != "sketch" and sum(r["role"] != "sketch" for r in self.references(pid)) >= MAX_REFERENCES:
+                raise StateError(f"At most {MAX_REFERENCES} reference images per project.")
             return self.store.add_image(pid, data, "reference", width=img.width, height=img.height, role=role,
                                         meta={"name": name})
+
+    def remove_reference(self, image_id: str) -> None:
+        """Stop using a reference image. Its file stays: past concepts recorded it as an input."""
+        with self.store.tx():
+            self.store.ex("UPDATE images SET kind='reference_removed' WHERE id=? AND kind='reference'", (image_id,))
 
     def references(self, pid: str) -> list[sqlite3.Row]:
         return self.store.q("SELECT * FROM images WHERE project_id=? AND kind='reference' ORDER BY created_at", (pid,))
@@ -918,12 +927,15 @@ class Pipeline:
                 blockers.append("joint review of the whole set is missing or out of date")
         return blockers
 
-    def export(self, pid: str, name: str = "set") -> str:
+    def export(self, pid: str, name: str = "set", finish: Finish | None = None) -> str:
         blockers = self.export_blockers(pid)
         if blockers:
             raise ExportBlocked(blockers)
         cands, _ = self._candidates(pid)
         manifest, files, ids = self._manifest(pid, cands, name)
+        if finish and not finish.is_noop:
+            manifest["finish"] = finish.to_dict()
+            files = {fn: apply_finish(data, finish) for fn, data in files.items()}
         return self._write_export(pid, name, manifest, files, ids)
 
     def _manifest(self, pid: str, cands: dict, name: str):
@@ -985,6 +997,7 @@ class Pipeline:
         """Rebuild a historical set exactly from the image ids recorded in its manifest."""
         row = self.store.one("SELECT * FROM exports WHERE id=?", (eid,))
         m = json.loads(row["manifest"])
-        files = {e["file"]: self.store.image_bytes(e["image_id"]) for e in m["views"]}
+        finish = Finish(**m.get("finish", {}))
+        files = {e["file"]: apply_finish(self.store.image_bytes(e["image_id"]), finish) for e in m["views"]}
         return self._write_export(row["project_id"], row["name"] + " (re-export)", m,
                                   files, [e["image_id"] for e in m["views"]])

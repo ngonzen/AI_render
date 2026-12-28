@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGridLayout, QInputDialog, QLineEdit,
-                               QPlainTextEdit, QVBoxLayout, QWidget)
+                               QPlainTextEdit, QSpinBox, QVBoxLayout, QWidget)
 
+from ..finishing import SCALES, Finish
 from ..i18n import tr
 from ..images import lineart_overlay, load_image
 from ..sketchup import RBZ_NAME, build_rbz, latest_export
@@ -232,9 +234,12 @@ class ConceptPage(Page):
         refs = self.pipe.references(self.pid)
         rs = Section(f"Tham chiếu ({len(refs)})", expanded=bool(refs))
         if refs:
-            thumbs = [ImageBox(self.img(r["id"]), 84) for r in refs]
-            for t, r in zip(thumbs, refs):
+            thumbs = []
+            for r in refs:
+                t = ImageBox(self.img(r["id"]), 84)
                 t.setToolTip(ROLE.get(r["role"], r["role"]))
+                thumbs.append(column(t, button("✕", "ghost", tip="Bỏ ảnh tham chiếu", slot=lambda i=r["id"]: self.run(
+                    "Đang lưu", self.pipe.remove_reference, i, ok="Đã bỏ ảnh tham chiếu."))))
             rs.add(grid(thumbs, 3))
         role = QComboBox()
         for k, v in ROLE.items():
@@ -260,7 +265,8 @@ class ConceptPage(Page):
         files = self.pick_files("Ảnh tham chiếu")
         if files:
             def add_all():
-                return sum(bool(self.pipe.add_reference(self.pid, data, role, name)) for data, name in files)
+                with self.pipe.store.tx():  # over the limit: none is added
+                    return sum(bool(self.pipe.add_reference(self.pid, data, role, name)) for data, name in files)
             self.run("Đang thêm ảnh", add_all, ok=f"Đã thêm {len(files)} ảnh.")
 
     def manual_direction(self):
@@ -698,12 +704,38 @@ class ExportPage(Page):
         self.name.setPlaceholderText("Tên bộ ảnh")
         self.name.textChanged.connect(lambda t: setattr(self.w, "export_name", t))
         sec.add(hbox(label("Tên"), self.name))
-        return [sec]
+        fin = Section("Hoàn thiện ảnh", expanded=not self.w.finish.is_noop)
+        form = QFormLayout()
+        form.setSpacing(6)
+        scale = QComboBox()
+        for k in SCALES:
+            scale.addItem(f"×{k}", k)
+        scale.setCurrentIndex(max(0, scale.findData(self.w.finish.scale)))
+        scale.currentIndexChanged.connect(lambda _: self.set_finish(scale=scale.currentData()))
+        form.addRow("Phóng to", scale)
+        for key, lab, low, high in [("brightness", "Độ sáng", -50, 50), ("contrast", "Tương phản", -50, 50),
+                                    ("saturation", "Bão hoà", -50, 50), ("sharpen", "Làm nét", 0, 100)]:
+            box = QSpinBox()
+            box.setRange(low, high)
+            box.setSingleStep(5)
+            box.setSuffix(" %")
+            box.setValue(getattr(self.w.finish, key))
+            box.valueChanged.connect(lambda v, k=key: self.set_finish(**{k: v}))
+            form.addRow(lab, box)
+        holder = QWidget()
+        holder.setLayout(form)
+        fin.add(holder)
+        fin.add(label("Áp dụng khi xuất ZIP, ngay trên máy. Phóng to không thêm chi tiết mới.", muted=True, wrap=True))
+        return [sec, fin]
+
+    def set_finish(self, **change):
+        self.w.finish = replace(self.w.finish, **change)
 
     def actions(self):
         blockers = self.pipe.export_blockers(self.pid)
         return [("📦  Xuất ZIP", lambda: self.run("Đang xuất", self.pipe.export, self.pid,
                                                  (self.w.export_name or "final").strip(),
+                                                 finish=self.w.finish,
                                                  ok="Đã xuất. Lưu ZIP ở Lịch sử."),
                  not blockers, True, "Còn mục chặn xuất" if blockers else "")]
 

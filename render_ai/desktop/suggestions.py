@@ -5,6 +5,7 @@ comma-separated list (picking adds to it); the others hold one value (picking re
 from __future__ import annotations
 
 from ..i18n import tr
+from ..styles import PRESETS
 
 # field key -> (mode, [(label, value)]). A plain string means label == value.
 BRIEF: dict[str, tuple[str, list]] = {
@@ -14,9 +15,7 @@ BRIEF: dict[str, tuple[str, list]] = {
     "space": ("replace", [
         "mặt tiền", "phòng khách", "phòng ngủ", "bếp", "phòng ăn", "phòng tắm", "sảnh", "quầy bar",
         "khu bán hàng", "sân vườn", "ban công", "hành lang"]),
-    "style": ("replace", [
-        "hiện đại", "tối giản", "Scandinavian", "Japandi", "Indochine", "tân cổ điển", "công nghiệp nhẹ",
-        "ấm, công nghiệp nhẹ", "wabi-sabi", "nhiệt đới", "đương đại sang trọng", "rustic"]),
+    "style": ("replace", list(PRESETS)),
     "lighting": ("replace", [
         "nắng sáng", "nắng chiều", "hoàng hôn", "ban đêm", "trời nhiều mây", "ánh sáng dịu", "đèn vàng ấm",
         "ánh sáng tự nhiên"]),

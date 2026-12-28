@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QIn
 
 from .. import i18n
 from ..errors import ExportBlocked, RenderAIError
+from ..finishing import Finish
 from ..pipeline import Pipeline
 from ..providers import build_providers
 from ..store import Store
@@ -47,6 +48,7 @@ class MainWindow(QMainWindow):
         self.use_crops: dict[str, bool] = {}
         self.joint_ok: set[str] = set()
         self.export_name = "final"
+        self.finish = Finish()
         self.setWindowTitle("Render AI")
         self.resize(1440, 900)
         self.setMinimumSize(1100, 700)
