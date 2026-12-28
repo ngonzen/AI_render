@@ -41,3 +41,12 @@ def test_failed_edit_retries_as_an_edit(pipe, log):
     assert pipe.artifact(aid)["run_status"] == "failed"
     again = pipe.retry(aid)
     assert json.loads(pipe.artifact(again)["inputs"])["edit"]["instruction"] == "paint it blue"
+
+
+def test_reversed_region_box_is_refused_before_paying(pipe, log):
+    ids = build_project(pipe)
+    pipe.add_region(ids["views"]["left"], "BAD", "bad", box=(0.6, 0.1, 0.2, 0.5))
+    n = len(log.calls)
+    with pytest.raises(StateError):
+        pipe.edit_render(ids["renders"]["left"], "x", region="BAD")
+    assert len(log.calls) == n

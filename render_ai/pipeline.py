@@ -721,6 +721,8 @@ class Pipeline:
         vid, pid = src["view_id"], src["project_id"]
         target = next((r for r in self.regions(vid) if r["code"] == region), None) if region else None
         box = json.loads(target["box"]) if target is not None and target["box"] else None
+        if box and not (0 <= box[0] < box[2] <= 1 and 0 <= box[1] < box[3] <= 1):
+            raise StateError(f"The area of surface {region} is invalid.")
         original = load_image(s.image_bytes(src["image_id"]), max_bytes=10**9, max_side=10**5)
         v = self.view(vid)
         tf = FrameTransform.from_dict(json.loads(v["transform"])) if v["transform"] else None

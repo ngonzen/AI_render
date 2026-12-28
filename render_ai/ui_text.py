@@ -61,6 +61,7 @@ _RULES: list[tuple[str, str, int | None]] = [
     (r"At most (\d+) reference images per project\.", "Tối đa {0} ảnh tham chiếu mỗi dự án.", 0),
     (r"Only a finished render can be edited\.", "Chỉ sửa được render đã tạo xong.", 2),
     (r"Render the view again before editing an outdated image\.", "Ảnh đã lỗi thời: render lại trước khi sửa.", 2),
+    (r"The area of surface (.+) is invalid\.", "Vùng của bề mặt {0} không hợp lệ.", 1),
     (r"Describe the change to make\.", "Nhập yêu cầu sửa.", 2),
     (r"primary render changed", "render góc chính đã thay đổi", None),
     (r"Not a Render AI SketchUp export\.", "Đây không phải bản xuất SketchUp của Render AI.", 1),
