@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QLineEdit, QPlainTextEdit, QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QWidget)
 
+from .. import __version__
 from ..errors import RenderAIError
 from ..i18n import LANGUAGES, tr
 from ..sketchup import load_export
@@ -118,7 +119,14 @@ class SettingsDialog(_Base):
             w.textChanged.connect(self.check)
         self.live.toggled.connect(self.check)
         self.check()
+        self.wants_update_check = False
+        self.lay.addWidget(hbox(label(f"v{__version__}", muted=True),
+                                button("Kiểm tra cập nhật", "ghost", slot=self.ask_update), None))
         self.finish("Lưu cài đặt")
+
+    def ask_update(self):
+        self.wants_update_check = True
+        self.reject()
 
     def pick_dir(self):
         d = QFileDialog.getExistingDirectory(self, tr("Thư mục dữ liệu"), self.data_dir.text() or str(app_dir()))
