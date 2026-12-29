@@ -58,6 +58,7 @@ _RULES: list[tuple[str, str, int | None]] = [
     (r"new design version: import line art and review", "phiên bản thiết kế mới: nhập lại ảnh nét và xem lại", None),
     (r"(.+) \(via render\)", "{0} (qua render)", None),
     (r"material table changed", "bảng vật liệu đã thay đổi", None),
+    (r"At most (\d+) reference images per project\.", "Tối đa {0} ảnh tham chiếu mỗi dự án.", 0),
     (r"primary render changed", "render góc chính đã thay đổi", None),
     (r"Not a Render AI SketchUp export\.", "Đây không phải bản xuất SketchUp của Render AI.", 1),
     (r"SketchUp export has no scenes\.", "Bản xuất SketchUp không có scene nào.", 1),

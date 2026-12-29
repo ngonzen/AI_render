@@ -23,6 +23,12 @@ def language() -> str:
 
 # Vietnamese phrase -> English. Keep fragments that are concatenated with data (numbers, names) as separate keys.
 EN: dict[str, str] = {
+    # --- style presets, references, export finishing
+    "Địa Trung Hải": "Mediterranean", "vintage retro": "vintage retro", "cổ điển": "classic",
+    "Bỏ ảnh tham chiếu": "Remove reference image", "Đã bỏ ảnh tham chiếu.": "Reference image removed.",
+    "Hoàn thiện ảnh": "Finishing", "Phóng to": "Upscale", "Độ sáng": "Brightness", "Tương phản": "Contrast",
+    "Bão hoà": "Saturation", "Làm nét": "Sharpen",
+    "Áp dụng khi xuất ZIP, ngay trên máy. Phóng to không thêm chi tiết mới.": "Applied on ZIP export, on this computer. Upscaling adds no new detail.",
     # --- SketchUp import and view sync
     "⇩  Nhập từ SketchUp": "⇩  Import from SketchUp", "Nhập từ SketchUp": "Import from SketchUp",
     "Nhập mọi scene đã xuất bằng plugin": "Import every scene exported by the plugin",

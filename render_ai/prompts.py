@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 
+from .styles import guide
+
 
 def role_list(roles: list[tuple[str, str]]) -> str:
     return "\n".join(f"Image {i + 1}: {desc}" for i, (_, desc) in enumerate(roles))
@@ -18,6 +20,9 @@ def concept_prompt(brief: dict, direction: dict, roles: list[tuple[str, str]], i
         f"Brief: {json.dumps(brief, ensure_ascii=False)}",
         "Hard constraints that must stay unchanged: " + "; ".join(brief.get("must_keep", []) or ["none given"]),
     ]
+    preset = guide(str(brief.get("style", "")))
+    if preset:
+        parts.append(f"Style guide: {preset}")
     if roles:
         parts.append("Input images, in order:\n" + role_list(roles))
         parts.append("Keep the perspective and geometry of the line drawing (Image 1) exactly.")
