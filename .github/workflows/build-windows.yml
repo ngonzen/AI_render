@@ -28,6 +28,13 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q
 
+      - name: Tag matches the app version (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $ver = python -c "import render_ai; print(render_ai.__version__)"
+          if ("v$ver" -ne $env:GITHUB_REF_NAME) { throw "tag $env:GITHUB_REF_NAME but __version__ is $ver" }
+
       - name: Build RenderAI.exe (PyInstaller)
         run: >
           pyinstaller --noconfirm --clean --windowed --name RenderAI

@@ -32,6 +32,7 @@ def main() -> int:
     app = make_app(sys.argv)
     w = MainWindow()
     w.show()
+    w.check_update()
     return app.exec()
 
 

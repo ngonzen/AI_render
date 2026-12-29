@@ -1,6 +1,8 @@
 """Main window: top bar, left step rail, grid canvas, right properties panel, floating bottom action bar."""
 from __future__ import annotations
 
+import os
+import sys
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, Qt, QTimer
@@ -8,7 +10,7 @@ from PySide6.QtGui import QFont, QIcon, QPixmap
 from PySide6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QMainWindow,
                                QMessageBox, QScrollArea, QVBoxLayout, QWidget)
 
-from .. import i18n
+from .. import i18n, update
 from ..errors import ExportBlocked, RenderAIError
 from ..finishing import Finish
 from ..pipeline import Pipeline
@@ -39,6 +41,7 @@ class MainWindow(QMainWindow):
         self.pipe.recover()
         self.runner = Runner(sync=sync)
         self.runner.busy_changed.connect(self._busy)
+        self.update_runner = Runner(sync=sync)  # separate: checking must not lock the window
         self.pid: str | None = None
         self.step = 0
         self.zoom = 1
@@ -369,13 +372,52 @@ class MainWindow(QMainWindow):
             self._build()
             self.toaster = Toast(self.centralWidget())
 
+    # ------------------------------------------------------------------------------------------- update
+    def check_update(self, silent: bool = True):
+        """Look for a newer release in the background; `silent` says nothing unless there is one."""
+        def found(release):
+            if release:
+                self.offer_update(release)
+            elif not silent:
+                self.toast("Bạn đang dùng bản mới nhất.")
+
+        def failed(exc):
+            if not silent:
+                self.toast(translate(str(exc)), "error")
+        if not self.update_runner.submit("", update.check, (), {}, found, failed) and not silent:
+            self.toast("Đang kiểm tra, đợi một chút.", "error")
+
+    def offer_update(self, release):
+        installable = sys.platform == "win32" and getattr(sys, "frozen", False)
+        box = QMessageBox(QMessageBox.Information, tr("Có bản mới"),
+                          tr("Render AI") + f" {release.version}", QMessageBox.NoButton, self)
+        if not installable:
+            box.setInformativeText(release.url)
+        yes = box.addButton(tr("Cập nhật") if installable else tr("Đóng"), QMessageBox.AcceptRole)
+        if installable:
+            box.addButton(tr("Để sau"), QMessageBox.RejectRole)
+        box.exec()
+        if installable and box.clickedButton() is yes:
+            self.run("Đang tải bản mới", update.download, release, on_done=self.start_installer)
+
+    def start_installer(self, path):
+        try:
+            os.startfile(path)  # noqa: S606 - Windows only, a file this app just downloaded and verified
+        except OSError:
+            self.toast("Không chạy được bộ cài.", "error")
+            return
+        QApplication.instance().quit()
+
     def open_settings(self):
         from .dialogs import SettingsDialog
         if self.runner.busy:
             self.toast("Đợi việc hiện tại xong rồi mới đổi cài đặt.", "error")
             return
         d = SettingsDialog(self, self.settings)
-        if not d.exec():
+        accepted = d.exec()
+        if d.wants_update_check:
+            self.check_update(silent=False)
+        if not accepted:
             return
         new = d.result_settings()
         new.save()

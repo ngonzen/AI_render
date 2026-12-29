@@ -23,6 +23,11 @@ def language() -> str:
 
 # Vietnamese phrase -> English. Keep fragments that are concatenated with data (numbers, names) as separate keys.
 EN: dict[str, str] = {
+    # --- update
+    "Kiểm tra cập nhật": "Check for updates", "Có bản mới": "Update available", "Cập nhật": "Update",
+    "Để sau": "Later", "Đóng": "Close", "Đang tải bản mới": "Downloading the update",
+    "Bạn đang dùng bản mới nhất.": "You have the latest version.",
+    "Đang kiểm tra, đợi một chút.": "Still checking, please wait.", "Không chạy được bộ cài.": "Could not run the installer.",
     # --- edit a render with words
     "✏ Sửa bằng lời": "✏ Edit with words", "Sửa bằng lời": "Edit with words",
     "Yêu cầu sửa (VD: bỏ chậu cây)": "Change to make (e.g. remove the plant pot)", "Cả ảnh": "Whole image",
