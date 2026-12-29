@@ -460,6 +460,9 @@ class RenderPage(Page):
                     base = load_image(pipe.store.image_bytes(a["image_id"]), max_bytes=10**9, max_side=10**5)
                     image = pil_bytes(lineart_overlay(base, pipe.lineart(v["id"]), 0.5))
                 extra = []
+                if a["run_status"] == "done" and not a["stale"]:
+                    extra.append(hbox(button("✏ Sửa bằng lời", slot=lambda v=v, a=a: self.edit_words(v, a["id"])),
+                                      None))
                 if v["is_primary"] and a["review_status"] == "approved" and not a["stale"]:
                     extra.append(hbox(button("✂ Cắt mẫu vật liệu", slot=lambda a=a: self.run(
                         "Đang cắt", pipe.crop_samples, a["id"], ok="Đã cắt mẫu vật liệu.")), None))
@@ -470,6 +473,21 @@ class RenderPage(Page):
         if cols:
             parts.append(hbox(*cols, None, spacing=14))
         return column(*parts)
+
+    def edit_words(self, v, aid):
+        text, ok = QInputDialog.getText(self.w, tr("Sửa bằng lời"), tr("Yêu cầu sửa (VD: bỏ chậu cây)"))
+        if not ok or not text.strip():
+            return
+        region = None
+        boxed = [r for r in self.pipe.regions(v["id"]) if r["box"]]
+        if boxed:
+            whole = tr("Cả ảnh")
+            names = [whole] + [f"{r['code']} {r['name']}".strip() for r in boxed]
+            pick, ok = QInputDialog.getItem(self.w, tr("Sửa bằng lời"), tr("Vùng sửa"), names, 0, False)
+            if not ok:
+                return
+            region = None if pick == whole else boxed[names.index(pick) - 1]["code"]
+        self.run("Đang sửa", self.pipe.edit_render, aid, text.strip(), region=region, ok="Đã tạo bản sửa.")
 
     def render_one(self, v):
         use = self.w.use_crops.get(v["id"], True) and not v["is_primary"]

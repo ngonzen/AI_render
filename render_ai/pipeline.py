@@ -21,7 +21,7 @@ from .config import Config
 from .finishing import Finish, apply_finish
 from .errors import (ExportBlocked, ImageError, ProviderError, RenderAIError, StateError, UncertainTimeout)
 from .images import (FrameTransform, atomic_write, crop_region, encode_png, load_image, pad_to_canvas,
-                     validate_result_image)
+                     paste_region, validate_result_image)
 from .providers.base import ImageInput, Providers
 from .retry import with_retry
 from .sketchup import Scene
@@ -83,6 +83,9 @@ class Pipeline:
             return self.generate_concept(art["direction_id"], retry_of=art["id"],
                                          instruction=payload.get("instruction"),
                                          parent_artifact=payload.get("parent_artifact"))
+        if art["kind"] == "render" and payload.get("edit_of"):
+            return self.edit_render(payload["edit_of"], payload["instruction"], region=payload.get("region"),
+                                    retry_of=art["id"])
         if art["kind"] == "render":
             return self.render_view(art["view_id"], retry_of=art["id"], use_crops=payload.get("use_crops", True))
         return self.postprocess_view(art["view_id"], retry_of=art["id"])
@@ -702,6 +705,52 @@ class Pipeline:
         self._execute(jid, aid, lambda: prov.edit(prompt, images), image_kind="render", convert=convert,
                       parent_image=v["lineart_image_id"])
         return aid
+
+    def edit_render(self, aid: str, instruction: str, *, region: str | None = None,
+                    retry_of: str | None = None) -> str:
+        """Change part of a finished render with words. The result is a new render of the same view that still
+        needs review. With a region that has a box, only that box is taken from the model's answer."""
+        s, src = self.store, self.artifact(aid)
+        if src["kind"] != "render" or src["run_status"] != "done" or not src["image_id"]:
+            raise StateError("Only a finished render can be edited.")
+        if src["stale"]:
+            raise StateError("Render the view again before editing an outdated image.")
+        instruction = instruction.strip()
+        if not instruction:
+            raise StateError("Describe the change to make.")
+        vid, pid = src["view_id"], src["project_id"]
+        target = next((r for r in self.regions(vid) if r["code"] == region), None) if region else None
+        box = json.loads(target["box"]) if target is not None and target["box"] else None
+        if box and not (0 <= box[0] < box[2] <= 1 and 0 <= box[1] < box[3] <= 1):
+            raise StateError(f"The area of surface {region} is invalid.")
+        original = load_image(s.image_bytes(src["image_id"]), max_bytes=10**9, max_side=10**5)
+        v = self.view(vid)
+        tf = FrameTransform.from_dict(json.loads(v["transform"])) if v["transform"] else None
+        sent = tf.apply(original) if tf else original
+        prompt = prompts.edit_prompt(v["name"], instruction, dict(target) if target is not None else None)
+        inputs = {**json.loads(src["inputs"]), "edit": {"of": aid, "instruction": instruction, "region": region}}
+        jid, new_aid, created = self._create_job(
+            pid, "render", vid,
+            dict(kind="render", view_id=vid, parent_id=src["parent_id"], retry_of=retry_of, prompt=prompt,
+                 model=self.cfg.render_model, design_version_id=src["design_version_id"],
+                 material_n=src["material_n"], inputs=_j(inputs)),
+            payload={"edit_of": aid, "instruction": instruction, "region": region})
+        if not created:
+            return new_aid
+        images = [ImageInput(encode_png(sent), "render-to-edit", f"{_slug(v['name'])}_render.png")]
+
+        def convert(img: Image.Image) -> Image.Image:
+            if tf:
+                img = tf.restore(img)
+            elif img.size != original.size:
+                if abs(img.width / img.height - original.width / original.height) > 0.02:
+                    raise ImageError("Edited image changed the frame aspect ratio.")
+                img = img.resize(original.size, Image.LANCZOS)
+            return paste_region(original, img, tuple(box)) if box else img
+
+        self._execute(jid, new_aid, lambda: self.p.render.edit(prompt, images), image_kind="render",
+                      convert=convert, parent_image=src["image_id"])
+        return new_aid
 
     def sync_source(self, vid: str) -> tuple[sqlite3.Row, sqlite3.Row] | None:
         """(main view, its approved current render) that another view's render is matched against."""

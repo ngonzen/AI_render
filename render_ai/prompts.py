@@ -56,3 +56,12 @@ def post_prompt(view_name: str, light: dict, roles: list[tuple[str, str]]) -> st
         "Change only light, warmth, time of day and atmosphere. Keep every edge, material and object at the "
         "same pixel position; keep the frame unchanged.",
     ])
+
+
+def edit_prompt(view_name: str, instruction: str, region: dict | None) -> str:
+    parts = [f"Edit the finished render of view '{view_name}' (Image 1).", f"Change requested: {instruction}"]
+    if region:
+        parts.append(f"Apply it only to the surface {region['code']} {region['name']}.")
+    parts.append("Change nothing else: keep camera, perspective, frame, lighting and every other object and "
+                 "material exactly as they are.")
+    return "\n".join(parts)
